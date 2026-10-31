@@ -23,10 +23,36 @@ Future<ChallengeResult?> showChallengeSolverModal(
   required String url,
   String? hostTitle,
 }) async {
-  final isMobile = !kIsWeb && (Platform.isAndroid || Platform.isIOS);
+  final isSupported =
+      !kIsWeb && (Platform.isAndroid || Platform.isIOS || Platform.isMacOS);
 
-  if (!isMobile) {
+  if (!isSupported) {
     return _showDesktopChallengeDialog(context, url: url, hostTitle: hostTitle);
+  }
+
+  if (Platform.isMacOS) {
+    return showDialog<ChallengeResult>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) {
+        final size = MediaQuery.sizeOf(ctx);
+        return Dialog(
+          clipBehavior: Clip.antiAlias,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+          insetPadding: const EdgeInsets.symmetric(
+            horizontal: 32,
+            vertical: 24,
+          ),
+          child: SizedBox(
+            width: (size.width * 0.85).clamp(600.0, 1000.0),
+            height: (size.height * 0.85).clamp(450.0, 750.0),
+            child: _WebViewChallengeSolver(url: url),
+          ),
+        );
+      },
+    );
   }
 
   final result = await showModalBottomSheet<ChallengeResult>(
@@ -39,7 +65,7 @@ Future<ChallengeResult?> showChallengeSolverModal(
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
     ),
-    builder: (ctx) => _MobileWebViewChallengeSolver(url: url),
+    builder: (ctx) => _WebViewChallengeSolver(url: url),
   );
 
   return result;
@@ -91,17 +117,16 @@ Future<ChallengeResult?> _showDesktopChallengeDialog(
   return null;
 }
 
-class _MobileWebViewChallengeSolver extends StatefulWidget {
+class _WebViewChallengeSolver extends StatefulWidget {
   final String url;
-  const _MobileWebViewChallengeSolver({required this.url});
+  const _WebViewChallengeSolver({required this.url});
 
   @override
-  State<_MobileWebViewChallengeSolver> createState() =>
-      _MobileWebViewChallengeSolverState();
+  State<_WebViewChallengeSolver> createState() =>
+      _WebViewChallengeSolverState();
 }
 
-class _MobileWebViewChallengeSolverState
-    extends State<_MobileWebViewChallengeSolver> {
+class _WebViewChallengeSolverState extends State<_WebViewChallengeSolver> {
   static const String _prefKeyHideGuide = 'hide_challenge_guide';
 
   late final WebViewController _controller;
