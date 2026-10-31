@@ -2,7 +2,6 @@ import 'dart:async';
 import 'package:argus/core/constants.dart';
 import 'package:argus/core/providers/providers.dart';
 import 'package:argus/data/database/app_database.dart';
-import 'package:argus/data/scrapers/directory_scraper.dart';
 import 'package:argus/features/sources/widgets/confirm_clear_source_dialog.dart';
 import 'package:argus/features/sources/widgets/source_form_dialog.dart';
 import 'package:argus/features/sources/source_items_screen.dart';
@@ -20,10 +19,6 @@ class SourceTile extends ConsumerStatefulWidget {
 }
 
 class _SourceTileState extends ConsumerState<SourceTile> {
-  bool _isScraping = false;
-  ScrapeProgress? _progress;
-  StreamSubscription<ScrapeProgress>? _scrapeSubscription;
-
   Future<void> _pingSource() async {
     final source = widget.source;
     if (ref.read(pingingSourcesProvider).contains(source.id)) return;
@@ -40,12 +35,6 @@ class _SourceTileState extends ConsumerState<SourceTile> {
   }
 
   @override
-  void dispose() {
-    _scrapeSubscription?.cancel();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
     final source = widget.source;
     final folderCountAsync = ref.watch(
@@ -54,15 +43,26 @@ class _SourceTileState extends ConsumerState<SourceTile> {
     final mediaItemsCountAsync = ref.watch(
       mediaItemsCountBySourceProvider(source.id),
     );
-    final hasBeenScraped = ref.watch(
-      scrapedSourcesProvider.select((s) => s.contains(source.id)),
-    );
+    final hasBeenScraped =
+        ref.watch(
+          scrapedSourcesProvider.select((s) => s.contains(source.id)),
+        ) ||
+        source.lastScraped != null;
     final isPinging = ref.watch(
       pingingSourcesProvider.select((s) => s.contains(source.id)),
     );
     final isNewlyAdded = ref.watch(
       newlyAddedSourcesProvider.select((s) => s.contains(source.id)),
     );
+    final scrapeState = ref.watch(
+      sourceScrapesProvider.select(
+        (s) => s[source.id] ?? const SourceScrapeState(),
+      ),
+    );
+    final isScraping = scrapeState.isScraping;
+    final progress = scrapeState.progress;
+    final isRefreshingAll = ref.watch(isRefreshingAllProvider);
+    final isBusy = isRefreshingAll || isScraping;
     final shouldExpand = widget.initiallyExpanded ?? isNewlyAdded;
     final isWide = context.isMedium;
 
@@ -74,6 +74,7 @@ class _SourceTileState extends ConsumerState<SourceTile> {
         shape: const Border(),
         collapsedShape: const Border(),
         leading: Tooltip(
+          key: ValueKey(isPinging),
           message: isPinging
               ? 'Checking online status...'
               : 'Tap to check online status (${source.isOnline ? "online" : "offline"})',
@@ -96,18 +97,27 @@ class _SourceTileState extends ConsumerState<SourceTile> {
         ),
         title: Text(source.name),
         subtitle: Text(
-          source.baseUrl,
+          isScraping ? (progress?.message ?? 'Scraping...') : source.baseUrl,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: Theme.of(context).textTheme.bodySmall,
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+            color: isScraping ? Theme.of(context).colorScheme.primary : null,
+          ),
         ),
+        trailing: isScraping
+            ? const SizedBox(
+                width: 16,
+                height: 16,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : null,
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (!hasBeenScraped && source.lastScraped == null)
+                if (!hasBeenScraped)
                   Text(
                     'Not indexed yet, tap Scrape to get started',
                     style: TextStyle(
@@ -142,7 +152,7 @@ class _SourceTileState extends ConsumerState<SourceTile> {
                       ),
                     ),
                 ],
-                if (_progress != null) ...[
+                if (progress != null) ...[
                   const SizedBox(height: 12),
                   Container(
                     width: double.infinity,
@@ -161,13 +171,19 @@ class _SourceTileState extends ConsumerState<SourceTile> {
                       children: [
                         Row(
                           children: [
-                            if (!_progress!.isDone)
+                            if (!progress.isDone)
                               const SizedBox(
                                 width: 14,
                                 height: 14,
                                 child: CircularProgressIndicator(
                                   strokeWidth: 2,
                                 ),
+                              )
+                            else if (progress.error != null)
+                              Icon(
+                                Icons.error_outline_rounded,
+                                color: Theme.of(context).colorScheme.error,
+                                size: 16,
                               )
                             else
                               Icon(
@@ -178,41 +194,58 @@ class _SourceTileState extends ConsumerState<SourceTile> {
                             const SizedBox(width: 8),
                             Expanded(
                               child: Text(
-                                _progress!.message,
+                                progress.message,
                                 style: const TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.bold,
                                 ),
                               ),
                             ),
+                            if (progress.isDone)
+                              InkWell(
+                                onTap: () => ref
+                                    .read(sourceScrapesProvider.notifier)
+                                    .clearProgress(source.id),
+                                borderRadius: BorderRadius.circular(12),
+                                child: Padding(
+                                  padding: const EdgeInsets.all(4.0),
+                                  child: Icon(
+                                    Icons.close_rounded,
+                                    size: 16,
+                                    color: Theme.of(
+                                      context,
+                                    ).colorScheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ),
                           ],
                         ),
-                        if (!_progress!.isDone) ...[
+                        if (!progress.isDone) ...[
                           const SizedBox(height: 8),
                           Row(
                             children: [
                               _StatChip(
                                 Icons.language,
-                                '${_progress!.urlsVisited} pages',
+                                '${progress.urlsVisited} pages',
                               ),
                               const SizedBox(width: 8),
                               _StatChip(
                                 Icons.queue,
-                                '${_progress!.urlsQueued} queued',
+                                '${progress.urlsQueued} queued',
                               ),
                               const SizedBox(width: 8),
                               _StatChip(
-                                _progress!.isShallow
+                                progress.isShallow
                                     ? Icons.folder_open_outlined
                                     : Icons.movie,
-                                '${_progress!.filesFound} ${_progress!.isShallow ? "folders" : "files"}',
+                                '${progress.filesFound} ${progress.isShallow ? "folders" : "files"}',
                               ),
                             ],
                           ),
-                          if (_progress!.currentUrl != null) ...[
+                          if (progress.currentUrl != null) ...[
                             const SizedBox(height: 6),
                             Text(
-                              _progress!.currentUrl!,
+                              progress.currentUrl!,
                               style: TextStyle(
                                 fontSize: 10,
                                 color: Theme.of(
@@ -239,30 +272,38 @@ class _SourceTileState extends ConsumerState<SourceTile> {
                       ),
                       const SizedBox(width: 8),
                     ],
-                    _isScraping
-                        ? FilledButton.icon(
-                            onPressed: _abortScrape,
-                            style: FilledButton.styleFrom(
-                              backgroundColor: Theme.of(
-                                context,
-                              ).colorScheme.error,
-                              foregroundColor: Theme.of(
-                                context,
-                              ).colorScheme.onError,
-                            ),
-                            icon: const Icon(Icons.cancel_rounded, size: 18),
-                            label: const Text('Abort'),
-                          )
-                        : FilledButton.icon(
-                            onPressed: () => _startScrapeFlow(source),
-                            icon: Icon(
-                              hasBeenScraped
-                                  ? Icons.refresh_rounded
-                                  : Icons.downloading_outlined,
-                              size: 18,
-                            ),
-                            label: Text(hasBeenScraped ? 'Refresh' : 'Scrape'),
-                          ),
+                    if (isScraping)
+                      FilledButton.icon(
+                        onPressed: () {
+                          if (isRefreshingAll) {
+                            ref.read(isRefreshingAllProvider.notifier).cancel();
+                          }
+                          ref
+                              .read(sourceScrapesProvider.notifier)
+                              .abort(source.id);
+                        },
+                        style: FilledButton.styleFrom(
+                          backgroundColor: Theme.of(context).colorScheme.error,
+                          foregroundColor: Theme.of(
+                            context,
+                          ).colorScheme.onError,
+                        ),
+                        icon: const Icon(Icons.cancel_rounded, size: 18),
+                        label: const Text('Abort'),
+                      )
+                    else
+                      FilledButton.icon(
+                        onPressed: isRefreshingAll
+                            ? null
+                            : () => _startScrapeFlow(source),
+                        icon: Icon(
+                          hasBeenScraped
+                              ? Icons.refresh_rounded
+                              : Icons.downloading_outlined,
+                          size: 18,
+                        ),
+                        label: Text(hasBeenScraped ? 'Refresh' : 'Scrape'),
+                      ),
                     const Spacer(),
                     IconButton(
                       tooltip: 'Browse items',
@@ -278,20 +319,24 @@ class _SourceTileState extends ConsumerState<SourceTile> {
                     ),
                     if (isWide) ...[
                       IconButton(
-                        onPressed: () => _showEditDialog(source),
+                        onPressed: isBusy
+                            ? null
+                            : () => _showEditDialog(source),
                         tooltip: 'Edit source',
                         icon: const Icon(Icons.edit_note_rounded),
                       ),
                       IconButton(
-                        onPressed: () => _confirmClear(source),
+                        onPressed: isBusy ? null : () => _confirmClear(source),
                         icon: const Icon(Icons.delete_sweep_rounded),
                         tooltip: 'Clear indexed folders',
                       ),
                       IconButton(
-                        onPressed: () => _confirmDelete(source),
+                        onPressed: isBusy ? null : () => _confirmDelete(source),
                         icon: Icon(
                           Icons.delete_rounded,
-                          color: Theme.of(context).colorScheme.error,
+                          color: isBusy
+                              ? Theme.of(context).disabledColor
+                              : Theme.of(context).colorScheme.error,
                         ),
                         tooltip: 'Delete source',
                       ),
@@ -302,11 +347,11 @@ class _SourceTileState extends ConsumerState<SourceTile> {
                         onSelected: (value) {
                           if (value == 'ping') {
                             _pingSource();
-                          } else if (value == 'edit') {
+                          } else if (value == 'edit' && !isBusy) {
                             _showEditDialog(source);
-                          } else if (value == 'clear') {
+                          } else if (value == 'clear' && !isBusy) {
                             _confirmClear(source);
-                          } else if (value == 'delete') {
+                          } else if (value == 'delete' && !isBusy) {
                             _confirmDelete(source);
                           }
                         },
@@ -321,9 +366,10 @@ class _SourceTileState extends ConsumerState<SourceTile> {
                               ],
                             ),
                           ),
-                          const PopupMenuItem(
+                          PopupMenuItem(
                             value: 'edit',
-                            child: Row(
+                            enabled: !isBusy,
+                            child: const Row(
                               children: [
                                 Icon(Icons.edit_note_rounded, size: 20),
                                 SizedBox(width: 8),
@@ -331,9 +377,10 @@ class _SourceTileState extends ConsumerState<SourceTile> {
                               ],
                             ),
                           ),
-                          const PopupMenuItem(
+                          PopupMenuItem(
                             value: 'clear',
-                            child: Row(
+                            enabled: !isBusy,
+                            child: const Row(
                               children: [
                                 Icon(Icons.delete_sweep_rounded, size: 20),
                                 SizedBox(width: 8),
@@ -343,18 +390,23 @@ class _SourceTileState extends ConsumerState<SourceTile> {
                           ),
                           PopupMenuItem(
                             value: 'delete',
+                            enabled: !isBusy,
                             child: Row(
                               children: [
                                 Icon(
                                   Icons.delete_forever_rounded,
-                                  color: Theme.of(context).colorScheme.error,
+                                  color: isBusy
+                                      ? Theme.of(context).disabledColor
+                                      : Theme.of(context).colorScheme.error,
                                   size: 20,
                                 ),
                                 const SizedBox(width: 8),
                                 Text(
                                   'Delete source',
                                   style: TextStyle(
-                                    color: Theme.of(context).colorScheme.error,
+                                    color: isBusy
+                                        ? Theme.of(context).disabledColor
+                                        : Theme.of(context).colorScheme.error,
                                   ),
                                 ),
                               ],
@@ -407,14 +459,6 @@ class _SourceTileState extends ConsumerState<SourceTile> {
     }
   }
 
-  void _abortScrape() {
-    _scrapeSubscription?.cancel();
-    setState(() {
-      _isScraping = false;
-      _progress = ScrapeProgress(message: 'Scrape aborted.', isDone: true);
-    });
-  }
-
   void _startScrapeFlow(Source source) async {
     final isRecursive = source.maxDepth == kFullScrapeDepth;
     if (isRecursive) {
@@ -455,50 +499,9 @@ class _SourceTileState extends ConsumerState<SourceTile> {
         ),
       );
       if (confirm != true) return;
+      if (!mounted) return;
     }
-    _scrapeWithProgress(source);
-  }
-
-  void _scrapeWithProgress(Source source) {
-    _scrapeSubscription?.cancel();
-    setState(() {
-      _isScraping = true;
-      _progress = null;
-    });
-
-    final actions = ref.read(sourceActionsProvider);
-    _scrapeSubscription = actions
-        .scrapeSourceWithProgress(source, maxDepth: source.maxDepth)
-        .listen(
-          (progress) {
-            if (!mounted) return;
-            setState(() {
-              _progress = progress;
-              if (progress.isDone) {
-                _isScraping = false;
-                ref.invalidate(sourcesProvider);
-                ref.invalidate(mediaItemCountProvider);
-                ref.invalidate(mediaItemsBySourceProvider(source.id));
-                ref.invalidate(mediaItemsCountBySourceProvider(source.id));
-                ref.invalidate(indexedFoldersCountBySourceProvider(source.id));
-              }
-            });
-          },
-          onError: (error) {
-            if (!mounted) return;
-            setState(() {
-              _isScraping = false;
-              _progress = ScrapeProgress(
-                message: 'Error: $error',
-                isDone: true,
-                error: error.toString(),
-              );
-            });
-            ScaffoldMessenger.of(
-              context,
-            ).showSnackBar(SnackBar(content: Text('Error: $error')));
-          },
-        );
+    ref.read(sourceScrapesProvider.notifier).startScrape(source);
   }
 
   void _showEditDialog(Source source) {

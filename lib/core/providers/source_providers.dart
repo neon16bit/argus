@@ -77,6 +77,200 @@ final newlyAddedSourcesProvider =
       NewlyAddedSourcesNotifier.new,
     );
 
+class SourceScrapeState {
+  final bool isScraping;
+  final ScrapeProgress? progress;
+
+  const SourceScrapeState({this.isScraping = false, this.progress});
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SourceScrapeState &&
+          runtimeType == other.runtimeType &&
+          isScraping == other.isScraping &&
+          progress == other.progress;
+
+  @override
+  int get hashCode => Object.hash(isScraping, progress);
+}
+
+class SourceScrapesNotifier extends Notifier<Map<int, SourceScrapeState>> {
+  final Map<int, StreamSubscription<ScrapeProgress>> _subscriptions = {};
+  final Map<int, Completer<ScrapeProgress?>> _completers = {};
+
+  @override
+  Map<int, SourceScrapeState> build() {
+    ref.onDispose(() {
+      for (final sub in _subscriptions.values) {
+        sub.cancel();
+      }
+      _subscriptions.clear();
+      _completers.clear();
+    });
+    return const {};
+  }
+
+  Future<ScrapeProgress?> startScrape(Source source) async {
+    final current = state[source.id];
+    if (current != null && current.isScraping) return null;
+
+    _subscriptions[source.id]?.cancel();
+
+    state = {
+      ...state,
+      source.id: const SourceScrapeState(
+        isScraping: true,
+        progress: ScrapeProgress(message: 'Starting scrape...'),
+      ),
+    };
+
+    final completer = Completer<ScrapeProgress?>();
+    _completers[source.id] = completer;
+    final actions = ref.read(sourceActionsProvider);
+
+    _subscriptions[source.id] = actions
+        .scrapeSourceWithProgress(source, maxDepth: source.maxDepth)
+        .listen(
+          (progress) {
+            state = {
+              ...state,
+              source.id: SourceScrapeState(
+                isScraping: !progress.isDone,
+                progress: progress,
+              ),
+            };
+            if (progress.isDone) {
+              ref.invalidate(mediaItemCountProvider);
+              ref.invalidate(mediaItemsBySourceProvider(source.id));
+              ref.invalidate(mediaItemsCountBySourceProvider(source.id));
+              ref.invalidate(indexedFoldersCountBySourceProvider(source.id));
+              if (!completer.isCompleted) completer.complete(progress);
+            }
+          },
+          onError: (error) {
+            _subscriptions.remove(source.id);
+            _completers.remove(source.id);
+            final errProgress = ScrapeProgress(
+              message: 'Error: $error',
+              isDone: true,
+              error: error.toString(),
+            );
+            state = {
+              ...state,
+              source.id: SourceScrapeState(
+                isScraping: false,
+                progress: errProgress,
+              ),
+            };
+            if (!completer.isCompleted) completer.complete(errProgress);
+          },
+          onDone: () {
+            _subscriptions.remove(source.id);
+            _completers.remove(source.id);
+            if (!completer.isCompleted) {
+              completer.complete(state[source.id]?.progress);
+            }
+          },
+          cancelOnError: true,
+        );
+
+    return completer.future;
+  }
+
+  void abort(int sourceId) {
+    if (ref.read(isRefreshingAllProvider)) {
+      ref.read(isRefreshingAllProvider.notifier).cancel();
+    }
+    _subscriptions[sourceId]?.cancel();
+    _subscriptions.remove(sourceId);
+    state = {
+      ...state,
+      sourceId: const SourceScrapeState(
+        isScraping: false,
+        progress: ScrapeProgress(message: 'Scrape aborted.', isDone: true),
+      ),
+    };
+    final completer = _completers.remove(sourceId);
+    if (completer != null && !completer.isCompleted) {
+      completer.complete(state[sourceId]?.progress);
+    }
+  }
+
+  void clearProgress(int sourceId) {
+    _subscriptions.remove(sourceId)?.cancel();
+    _completers.remove(sourceId);
+    state = {...state}..remove(sourceId);
+  }
+}
+
+final sourceScrapesProvider =
+    NotifierProvider<SourceScrapesNotifier, Map<int, SourceScrapeState>>(
+      SourceScrapesNotifier.new,
+    );
+
+class RefreshAllResult {
+  final bool wasCancelled;
+  final int totalAdded;
+  final int totalDeleted;
+  final int errorCount;
+
+  const RefreshAllResult({
+    this.wasCancelled = false,
+    this.totalAdded = 0,
+    this.totalDeleted = 0,
+    this.errorCount = 0,
+  });
+}
+
+class RefreshAllNotifier extends Notifier<bool> {
+  bool _cancelled = false;
+  bool get isCancelled => _cancelled;
+
+  @override
+  bool build() => false;
+
+  void cancel() {
+    _cancelled = true;
+  }
+
+  Future<RefreshAllResult> refreshAll(List<Source> sources) async {
+    if (state || sources.isEmpty) return const RefreshAllResult();
+    state = true;
+    _cancelled = false;
+
+    int totalAdded = 0;
+    int totalDeleted = 0;
+    int errorCount = 0;
+
+    for (final source in sources) {
+      if (_cancelled) break;
+      final result = await ref
+          .read(sourceScrapesProvider.notifier)
+          .startScrape(source);
+      if (result != null) {
+        totalAdded += result.addedCount ?? 0;
+        totalDeleted += result.deletedCount ?? 0;
+        if (result.error != null) errorCount++;
+      }
+    }
+
+    state = false;
+    ref.invalidate(mediaItemCountProvider);
+
+    return RefreshAllResult(
+      wasCancelled: _cancelled,
+      totalAdded: totalAdded,
+      totalDeleted: totalDeleted,
+      errorCount: errorCount,
+    );
+  }
+}
+
+final isRefreshingAllProvider = NotifierProvider<RefreshAllNotifier, bool>(
+  RefreshAllNotifier.new,
+);
+
 final hasIndexedContentProvider = StreamProvider<bool>((ref) {
   final db = ref.watch(databaseProvider);
   return db.watchHasIndexedContent();
@@ -693,5 +887,6 @@ class SourceActions {
       const SourcesCompanion(lastScraped: Value(null)),
     );
     ref.read(scrapedSourcesProvider.notifier).clearScraped(id);
+    ref.read(sourceScrapesProvider.notifier).clearProgress(id);
   }
 }
