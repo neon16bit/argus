@@ -329,6 +329,7 @@ class _AppShellState extends ConsumerState<AppShell> {
   }
 
   void _onDestinationTapped(int index) {
+    if (!mounted) return;
     if (_desktopNavKey.currentState?.canPop() ?? false) {
       _desktopNavKey.currentState?.popUntil((r) => r.isFirst);
     }
@@ -336,6 +337,7 @@ class _AppShellState extends ConsumerState<AppShell> {
   }
 
   void _onSearchTapped() {
+    if (!mounted) return;
     if (_desktopNavKey.currentState?.canPop() ?? false) {
       _desktopNavKey.currentState?.popUntil((r) => r.isFirst);
     }

@@ -27,6 +27,7 @@ class _SourceItemsScreenState extends ConsumerState<SourceItemsScreen> {
   final int _limit = 100;
   String _searchQuery = '';
   Timer? _debounce;
+  int _searchSessionId = 0;
 
   @override
   void initState() {
@@ -40,12 +41,14 @@ class _SourceItemsScreenState extends ConsumerState<SourceItemsScreen> {
   void dispose() {
     _searchController.removeListener(_onSearchChanged);
     _searchController.dispose();
+    _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
     _debounce?.cancel();
     super.dispose();
   }
 
   Future<void> _loadItems() async {
+    final sessionId = ++_searchSessionId;
     try {
       final db = ref.read(databaseProvider);
       final rawList = await db.getShowsBySource(
@@ -54,18 +57,21 @@ class _SourceItemsScreenState extends ConsumerState<SourceItemsScreen> {
         limit: _limit,
         offset: _offset,
       );
+      if (sessionId != _searchSessionId) return;
       final list = rawList
           .map(
             (row) => SearchResult(
               groupTitle: row['group_title'] as String,
               folderUrl: row['folder_url'] as String?,
-              isScraped: (row['is_scraped'] as int? ?? 1) == 1,
+              isScraped: row['is_scraped'] is bool
+                  ? row['is_scraped'] as bool
+                  : (row['is_scraped'] as int? ?? 1) == 1,
               year: row['year'] as int?,
               autoScrape: widget.source.autoScrape,
             ),
           )
           .toList();
-      if (mounted) {
+      if (mounted && sessionId == _searchSessionId) {
         setState(() {
           _items = list;
           _offset += list.length;
@@ -74,7 +80,7 @@ class _SourceItemsScreenState extends ConsumerState<SourceItemsScreen> {
         });
       }
     } catch (_) {
-      if (mounted) {
+      if (mounted && sessionId == _searchSessionId) {
         setState(() {
           _isInitialLoading = false;
         });
@@ -83,10 +89,11 @@ class _SourceItemsScreenState extends ConsumerState<SourceItemsScreen> {
   }
 
   Future<void> _loadMore() async {
-    if (_isLoadingMore || !_hasMore) return;
+    if (!mounted || _isLoadingMore || !_hasMore) return;
     setState(() {
       _isLoadingMore = true;
     });
+    final sessionId = _searchSessionId;
 
     try {
       final db = ref.read(databaseProvider);
@@ -96,18 +103,28 @@ class _SourceItemsScreenState extends ConsumerState<SourceItemsScreen> {
         limit: _limit,
         offset: _offset,
       );
+      if (sessionId != _searchSessionId) {
+        if (mounted) {
+          setState(() {
+            _isLoadingMore = false;
+          });
+        }
+        return;
+      }
       final list = rawList
           .map(
             (row) => SearchResult(
               groupTitle: row['group_title'] as String,
               folderUrl: row['folder_url'] as String?,
-              isScraped: (row['is_scraped'] as int? ?? 1) == 1,
+              isScraped: row['is_scraped'] is bool
+                  ? row['is_scraped'] as bool
+                  : (row['is_scraped'] as int? ?? 1) == 1,
               year: row['year'] as int?,
               autoScrape: widget.source.autoScrape,
             ),
           )
           .toList();
-      if (mounted) {
+      if (mounted && sessionId == _searchSessionId) {
         setState(() {
           _items = [..._items, ...list];
           _offset += list.length;
@@ -116,7 +133,7 @@ class _SourceItemsScreenState extends ConsumerState<SourceItemsScreen> {
         });
       }
     } catch (_) {
-      if (mounted) {
+      if (mounted && sessionId == _searchSessionId) {
         setState(() {
           _isLoadingMore = false;
         });
@@ -127,6 +144,7 @@ class _SourceItemsScreenState extends ConsumerState<SourceItemsScreen> {
   void _onSearchChanged() {
     if (_debounce?.isActive ?? false) _debounce!.cancel();
     _debounce = Timer(const Duration(milliseconds: 250), () {
+      if (!mounted) return;
       final query = _searchController.text.trim();
       if (_searchQuery != query) {
         setState(() {
@@ -134,6 +152,7 @@ class _SourceItemsScreenState extends ConsumerState<SourceItemsScreen> {
           _items.clear();
           _offset = 0;
           _hasMore = true;
+          _isLoadingMore = false;
           _isInitialLoading = true;
         });
         _loadItems();
@@ -142,8 +161,10 @@ class _SourceItemsScreenState extends ConsumerState<SourceItemsScreen> {
   }
 
   void _onScroll() {
-    if (_scrollController.position.pixels >=
-        _scrollController.position.maxScrollExtent - 200) {
+    if (!mounted || !_scrollController.hasClients) return;
+    final pos = _scrollController.position;
+    if (!pos.hasContentDimensions) return;
+    if (pos.pixels >= pos.maxScrollExtent - 200) {
       _loadMore();
     }
   }

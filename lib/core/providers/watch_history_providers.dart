@@ -88,9 +88,11 @@ final continueWatchingProvider = StreamProvider<List<ContinueWatchingItem>>((
         episode: row['episode'] as int?,
         episodeTitle: row['episode_title'] as String?,
         streamUrl: row['stream_url'] as String,
-        positionMs: row['position_ms'] as int? ?? 0,
-        durationMs: row['duration_ms'] as int? ?? 0,
-        isCompleted: (row['is_completed'] as int? ?? 0) == 1,
+        positionMs: (row['position_ms'] as num?)?.toInt() ?? 0,
+        durationMs: (row['duration_ms'] as num?)?.toInt() ?? 0,
+        isCompleted: row['is_completed'] is bool
+            ? row['is_completed'] as bool
+            : (row['is_completed'] == 1),
         lastWatchedAt: lastWatched,
         resolvedTitle: row['resolved_title'] as String?,
         titleEn: row['title_en'] as String?,
@@ -98,7 +100,7 @@ final continueWatchingProvider = StreamProvider<List<ContinueWatchingItem>>((
         fanartPath: row['fanart_path'] as String?,
         mediaType: row['media_type'] as String?,
         year: row['year'] as int?,
-        itemCount: row['item_count'] as int? ?? 0,
+        itemCount: (row['item_count'] as num?)?.toInt() ?? 0,
       );
     }).toList(),
   );

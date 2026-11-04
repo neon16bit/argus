@@ -50,6 +50,20 @@ class HomeScreen extends ConsumerWidget {
       ),
       body: continueWatchingAsync.when(
         data: (continueWatching) {
+          if (sourcesAsync.hasError && !sourcesAsync.hasValue) {
+            return Center(
+              child: Text('Error loading sources: ${sourcesAsync.error}'),
+            );
+          }
+          if (savedShowsAsync.hasError && !savedShowsAsync.hasValue) {
+            return Center(
+              child: Text('Error loading library: ${savedShowsAsync.error}'),
+            );
+          }
+          if ((sourcesAsync.isLoading && sourcesAsync.value == null) ||
+              (savedShowsAsync.isLoading && savedShowsAsync.value == null)) {
+            return const Center(child: CircularProgressIndicator());
+          }
           final savedShows = savedShowsAsync.value ?? [];
           final sources = sourcesAsync.value ?? [];
           final hasSources = sources.isNotEmpty;
@@ -257,8 +271,9 @@ class _LibraryShelfState extends State<_LibraryShelf> {
   }
 
   void _updateScrollButtons() {
-    if (!_scrollController.hasClients) return;
+    if (!mounted || !_scrollController.hasClients) return;
     final pos = _scrollController.position;
+    if (!pos.hasContentDimensions) return;
     final canLeft = pos.pixels > 5;
     final canRight = pos.pixels < pos.maxScrollExtent - 5;
     if (canLeft != _canScrollLeft || canRight != _canScrollRight) {
@@ -271,18 +286,20 @@ class _LibraryShelfState extends State<_LibraryShelf> {
 
   void _scroll(bool forward) {
     if (!_scrollController.hasClients) return;
-    final delta = (_scrollController.position.viewportDimension * 0.75).clamp(
+    final pos = _scrollController.position;
+    if (!pos.hasContentDimensions) return;
+    final delta = (pos.viewportDimension * 0.75).clamp(
       240.0,
       900.0,
     );
     final target = forward
         ? (_scrollController.offset + delta).clamp(
             0.0,
-            _scrollController.position.maxScrollExtent,
+            pos.maxScrollExtent,
           )
         : (_scrollController.offset - delta).clamp(
             0.0,
-            _scrollController.position.maxScrollExtent,
+            pos.maxScrollExtent,
           );
     _scrollController.animateTo(
       target,
@@ -353,11 +370,18 @@ class _LibraryShelfState extends State<_LibraryShelf> {
         const SizedBox(height: 8),
         SizedBox(
           height: shelfHeight,
-          child: ListView.builder(
-            controller: _scrollController,
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            itemCount: widget.shows.length,
+          child: NotificationListener<ScrollMetricsNotification>(
+            onNotification: (notification) {
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                _updateScrollButtons();
+              });
+              return false;
+            },
+            child: ListView.builder(
+              controller: _scrollController,
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              itemCount: widget.shows.length,
             itemBuilder: (context, index) {
               final show = widget.shows[index];
               final posterUrl = show.posterUrl;
@@ -418,7 +442,8 @@ class _LibraryShelfState extends State<_LibraryShelf> {
             },
           ),
         ),
-      ],
+      ),
+    ],
     );
   }
 
