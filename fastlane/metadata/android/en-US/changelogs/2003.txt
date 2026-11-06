@@ -1,0 +1,3 @@
+- Added "Refresh All Sources" feature to update all media sources at once
+- Enabled webview support on macOS
+- Potential naviation crash fix for desktop
