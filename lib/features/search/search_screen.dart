@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:argus/core/constants.dart';
 import 'package:argus/core/providers/providers.dart';
 import 'package:argus/features/search/widgets/search_result_card.dart';

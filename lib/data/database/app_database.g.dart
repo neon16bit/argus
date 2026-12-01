@@ -4849,7 +4849,7 @@ class $$SourcesTableTableManager
           withReferenceMapper: (p0) => p0
               .map(
                 (e) => (
-                  e.readTable(table),
+                  e.readTable<$SourcesTable, Source>(table),
                   $$SourcesTableReferences(db, table, e),
                 ),
               )
@@ -4866,10 +4866,11 @@ class $$SourcesTableTableManager
                   getPrefetchedDataCallback: (items) async {
                     return [
                       if (mediaItemsRefs)
-                        await $_getPrefetchedData<
+                        await $_getPrefetchedDataByColumns<
                           Source,
                           $SourcesTable,
-                          MediaItem
+                          MediaItem,
+                          $MediaItemsTable
                         >(
                           currentTable: table,
                           referencedTable: $$SourcesTableReferences
@@ -4880,17 +4881,16 @@ class $$SourcesTableTableManager
                                 table,
                                 p0,
                               ).mediaItemsRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.sourceId == item.id,
-                              ),
+                          currentColumn: 'id',
+                          referencedColumn: 'source_id',
                           typedResults: items,
                         ),
                       if (indexedFoldersRefs)
-                        await $_getPrefetchedData<
+                        await $_getPrefetchedDataByColumns<
                           Source,
                           $SourcesTable,
-                          IndexedFolder
+                          IndexedFolder,
+                          $IndexedFoldersTable
                         >(
                           currentTable: table,
                           referencedTable: $$SourcesTableReferences
@@ -4901,10 +4901,8 @@ class $$SourcesTableTableManager
                                 table,
                                 p0,
                               ).indexedFoldersRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.sourceId == item.id,
-                              ),
+                          currentColumn: 'id',
+                          referencedColumn: 'source_id',
                           typedResults: items,
                         ),
                     ];
@@ -5384,7 +5382,7 @@ class $$MediaItemsTableTableManager
           withReferenceMapper: (p0) => p0
               .map(
                 (e) => (
-                  e.readTable(table),
+                  e.readTable<$MediaItemsTable, MediaItem>(table),
                   $$MediaItemsTableReferences(db, table, e),
                 ),
               )
@@ -5432,10 +5430,11 @@ class $$MediaItemsTableTableManager
                   getPrefetchedDataCallback: (items) async {
                     return [
                       if (watchHistoryRefs)
-                        await $_getPrefetchedData<
+                        await $_getPrefetchedDataByColumns<
                           MediaItem,
                           $MediaItemsTable,
-                          WatchHistoryData
+                          WatchHistoryData,
+                          $WatchHistoryTable
                         >(
                           currentTable: table,
                           referencedTable: $$MediaItemsTableReferences
@@ -5446,10 +5445,8 @@ class $$MediaItemsTableTableManager
                                 table,
                                 p0,
                               ).watchHistoryRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.mediaItemId == item.id,
-                              ),
+                          currentColumn: 'id',
+                          referencedColumn: 'media_item_id',
                           typedResults: items,
                         ),
                     ];
@@ -6023,7 +6020,16 @@ class $$MediaShowsTableTableManager
                 resolvedAt: resolvedAt,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$MediaShowsTable, MediaShow>(table),
+                  BaseReferences<_$AppDatabase, $MediaShowsTable, MediaShow>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -6400,7 +6406,7 @@ class $$IndexedFoldersTableTableManager
           withReferenceMapper: (p0) => p0
               .map(
                 (e) => (
-                  e.readTable(table),
+                  e.readTable<$IndexedFoldersTable, IndexedFolder>(table),
                   $$IndexedFoldersTableReferences(db, table, e),
                 ),
               )
@@ -6599,7 +6605,16 @@ class $$SavedShowsTableTableManager
                 savedAt: savedAt,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$SavedShowsTable, SavedShow>(table),
+                  BaseReferences<_$AppDatabase, $SavedShowsTable, SavedShow>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -6994,7 +7009,7 @@ class $$WatchHistoryTableTableManager
           withReferenceMapper: (p0) => p0
               .map(
                 (e) => (
-                  e.readTable(table),
+                  e.readTable<$WatchHistoryTable, WatchHistoryData>(table),
                   $$WatchHistoryTableReferences(db, table, e),
                 ),
               )
@@ -7209,7 +7224,18 @@ class $$ShowEpisodesCacheTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$ShowEpisodesCacheTable, ShowEpisodesCacheData>(
+                    table,
+                  ),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $ShowEpisodesCacheTable,
+                    ShowEpisodesCacheData
+                  >(db, table, e),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),

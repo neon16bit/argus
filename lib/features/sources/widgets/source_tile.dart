@@ -6,7 +6,7 @@ import 'package:argus/features/sources/widgets/confirm_clear_source_dialog.dart'
 import 'package:argus/features/sources/widgets/source_form_dialog.dart';
 import 'package:argus/features/sources/source_items_screen.dart';
 import 'package:argus/theme/app_theme.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 class SourceTile extends ConsumerStatefulWidget {

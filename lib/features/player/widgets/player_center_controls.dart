@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:argus/core/constants.dart';
 
 class PlayerCenterControls extends StatelessWidget {

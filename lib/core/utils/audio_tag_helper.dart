@@ -1,5 +1,5 @@
 import 'package:argus/core/utils/url_utils.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class AudioTagHelper {
   static bool isDub(String? urlOrName, {bool? override}) {

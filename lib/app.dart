@@ -1,6 +1,6 @@
 import 'package:argus/features/shell/app_shell.dart';
 import 'package:argus/core/providers/providers.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 class ArgusApp extends ConsumerWidget {

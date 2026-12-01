@@ -1,5 +1,5 @@
 import 'package:argus/core/constants.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:argus/data/database/app_database.dart';
 import 'package:argus/features/sources/widgets/source_tile.dart';
 import 'package:argus/features/settings/settings_screen.dart';

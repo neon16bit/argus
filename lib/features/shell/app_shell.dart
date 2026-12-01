@@ -7,7 +7,7 @@ import 'package:argus/features/settings/settings_screen.dart';
 import 'package:argus/features/sources/sources_screen.dart';
 import 'package:argus/features/shell/widgets/metadata_notice_dialog.dart';
 import 'package:argus/core/services/update_service.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 

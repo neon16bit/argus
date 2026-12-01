@@ -4,7 +4,7 @@ import 'package:argus/features/detail/show_detail_screen.dart';
 import 'package:argus/features/search/widgets/search_result_card.dart';
 import 'package:argus/features/settings/settings_screen.dart';
 import 'package:cached_network_image/cached_network_image.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 enum LibraryCategory {

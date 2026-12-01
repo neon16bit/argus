@@ -6,7 +6,7 @@ import 'package:argus/features/search/search_screen.dart';
 import 'package:argus/features/settings/settings_screen.dart';
 import 'package:argus/features/shell/app_shell.dart';
 import 'package:cached_network_image/cached_network_image.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
