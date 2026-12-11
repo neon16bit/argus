@@ -1,8 +1,8 @@
 import 'package:drift/drift.dart';
 
-// Metadata cache table, one row per unique show across all sources
-// populated on first simkl lookup, reused for all sources that
-// share the same groupTitle.
+// Canonical show metadata table (one row per logical show/movie).
+// Aliases in show_aliases map folder groupTitles -> media_shows.id,
+// and show_external_ids links namespaced provider IDs -> media_shows.id.
 class MediaShows extends Table {
   IntColumn get id => integer().autoIncrement()();
   TextColumn get groupTitle => text().unique()();
@@ -21,7 +21,7 @@ class MediaShows extends Table {
   RealColumn get ratingImdb => real().nullable()();
   RealColumn get ratingAnilist => real().nullable()();
 
-  // external IDs from Simkl /search/file response
+  // external IDs (kept synced with show_external_ids for direct reads)
   IntColumn get simklId => integer().nullable()();
   TextColumn get simklSlug => text().nullable()();
   TextColumn get imdbId => text().nullable()();
@@ -32,4 +32,10 @@ class MediaShows extends Table {
   TextColumn get anidbId => text().nullable()();
 
   DateTimeColumn get resolvedAt => dateTime().nullable()();
+
+  // comma separated sorted provider keys that attempted enrichment
+  TextColumn get enrichedProviders => text().withDefault(const Constant(''))();
+
+  // retry deadline for genuine not found results, never set on transient network errors
+  DateTimeColumn get notFoundUntil => dateTime().nullable()();
 }

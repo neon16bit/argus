@@ -1541,6 +1541,31 @@ class $MediaShowsTable extends MediaShows
     type: DriftSqlType.dateTime,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _enrichedProvidersMeta = const VerificationMeta(
+    'enrichedProviders',
+  );
+  @override
+  late final GeneratedColumn<String> enrichedProviders =
+      GeneratedColumn<String>(
+        'enriched_providers',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+        defaultValue: const Constant(''),
+      );
+  static const VerificationMeta _notFoundUntilMeta = const VerificationMeta(
+    'notFoundUntil',
+  );
+  @override
+  late final GeneratedColumn<DateTime> notFoundUntil =
+      GeneratedColumn<DateTime>(
+        'not_found_until',
+        aliasedName,
+        true,
+        type: DriftSqlType.dateTime,
+        requiredDuringInsert: false,
+      );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -1567,6 +1592,8 @@ class $MediaShowsTable extends MediaShows
     tvdbId,
     anidbId,
     resolvedAt,
+    enrichedProviders,
+    notFoundUntil,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -1735,6 +1762,24 @@ class $MediaShowsTable extends MediaShows
         resolvedAt.isAcceptableOrUnknown(data['resolved_at']!, _resolvedAtMeta),
       );
     }
+    if (data.containsKey('enriched_providers')) {
+      context.handle(
+        _enrichedProvidersMeta,
+        enrichedProviders.isAcceptableOrUnknown(
+          data['enriched_providers']!,
+          _enrichedProvidersMeta,
+        ),
+      );
+    }
+    if (data.containsKey('not_found_until')) {
+      context.handle(
+        _notFoundUntilMeta,
+        notFoundUntil.isAcceptableOrUnknown(
+          data['not_found_until']!,
+          _notFoundUntilMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -1840,6 +1885,14 @@ class $MediaShowsTable extends MediaShows
         DriftSqlType.dateTime,
         data['${effectivePrefix}resolved_at'],
       ),
+      enrichedProviders: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}enriched_providers'],
+      )!,
+      notFoundUntil: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}not_found_until'],
+      ),
     );
   }
 
@@ -1874,6 +1927,8 @@ class MediaShow extends DataClass implements Insertable<MediaShow> {
   final int? tvdbId;
   final String? anidbId;
   final DateTime? resolvedAt;
+  final String enrichedProviders;
+  final DateTime? notFoundUntil;
   const MediaShow({
     required this.id,
     required this.groupTitle,
@@ -1899,6 +1954,8 @@ class MediaShow extends DataClass implements Insertable<MediaShow> {
     this.tvdbId,
     this.anidbId,
     this.resolvedAt,
+    required this.enrichedProviders,
+    this.notFoundUntil,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1971,6 +2028,10 @@ class MediaShow extends DataClass implements Insertable<MediaShow> {
     if (!nullToAbsent || resolvedAt != null) {
       map['resolved_at'] = Variable<DateTime>(resolvedAt);
     }
+    map['enriched_providers'] = Variable<String>(enrichedProviders);
+    if (!nullToAbsent || notFoundUntil != null) {
+      map['not_found_until'] = Variable<DateTime>(notFoundUntil);
+    }
     return map;
   }
 
@@ -2042,6 +2103,10 @@ class MediaShow extends DataClass implements Insertable<MediaShow> {
       resolvedAt: resolvedAt == null && nullToAbsent
           ? const Value.absent()
           : Value(resolvedAt),
+      enrichedProviders: Value(enrichedProviders),
+      notFoundUntil: notFoundUntil == null && nullToAbsent
+          ? const Value.absent()
+          : Value(notFoundUntil),
     );
   }
 
@@ -2075,6 +2140,8 @@ class MediaShow extends DataClass implements Insertable<MediaShow> {
       tvdbId: serializer.fromJson<int?>(json['tvdbId']),
       anidbId: serializer.fromJson<String?>(json['anidbId']),
       resolvedAt: serializer.fromJson<DateTime?>(json['resolvedAt']),
+      enrichedProviders: serializer.fromJson<String>(json['enrichedProviders']),
+      notFoundUntil: serializer.fromJson<DateTime?>(json['notFoundUntil']),
     );
   }
   @override
@@ -2105,6 +2172,8 @@ class MediaShow extends DataClass implements Insertable<MediaShow> {
       'tvdbId': serializer.toJson<int?>(tvdbId),
       'anidbId': serializer.toJson<String?>(anidbId),
       'resolvedAt': serializer.toJson<DateTime?>(resolvedAt),
+      'enrichedProviders': serializer.toJson<String>(enrichedProviders),
+      'notFoundUntil': serializer.toJson<DateTime?>(notFoundUntil),
     };
   }
 
@@ -2133,6 +2202,8 @@ class MediaShow extends DataClass implements Insertable<MediaShow> {
     Value<int?> tvdbId = const Value.absent(),
     Value<String?> anidbId = const Value.absent(),
     Value<DateTime?> resolvedAt = const Value.absent(),
+    String? enrichedProviders,
+    Value<DateTime?> notFoundUntil = const Value.absent(),
   }) => MediaShow(
     id: id ?? this.id,
     groupTitle: groupTitle ?? this.groupTitle,
@@ -2164,6 +2235,10 @@ class MediaShow extends DataClass implements Insertable<MediaShow> {
     tvdbId: tvdbId.present ? tvdbId.value : this.tvdbId,
     anidbId: anidbId.present ? anidbId.value : this.anidbId,
     resolvedAt: resolvedAt.present ? resolvedAt.value : this.resolvedAt,
+    enrichedProviders: enrichedProviders ?? this.enrichedProviders,
+    notFoundUntil: notFoundUntil.present
+        ? notFoundUntil.value
+        : this.notFoundUntil,
   );
   MediaShow copyWithCompanion(MediaShowsCompanion data) {
     return MediaShow(
@@ -2209,6 +2284,12 @@ class MediaShow extends DataClass implements Insertable<MediaShow> {
       resolvedAt: data.resolvedAt.present
           ? data.resolvedAt.value
           : this.resolvedAt,
+      enrichedProviders: data.enrichedProviders.present
+          ? data.enrichedProviders.value
+          : this.enrichedProviders,
+      notFoundUntil: data.notFoundUntil.present
+          ? data.notFoundUntil.value
+          : this.notFoundUntil,
     );
   }
 
@@ -2238,7 +2319,9 @@ class MediaShow extends DataClass implements Insertable<MediaShow> {
           ..write('anilistId: $anilistId, ')
           ..write('tvdbId: $tvdbId, ')
           ..write('anidbId: $anidbId, ')
-          ..write('resolvedAt: $resolvedAt')
+          ..write('resolvedAt: $resolvedAt, ')
+          ..write('enrichedProviders: $enrichedProviders, ')
+          ..write('notFoundUntil: $notFoundUntil')
           ..write(')'))
         .toString();
   }
@@ -2269,6 +2352,8 @@ class MediaShow extends DataClass implements Insertable<MediaShow> {
     tvdbId,
     anidbId,
     resolvedAt,
+    enrichedProviders,
+    notFoundUntil,
   ]);
   @override
   bool operator ==(Object other) =>
@@ -2297,7 +2382,9 @@ class MediaShow extends DataClass implements Insertable<MediaShow> {
           other.anilistId == this.anilistId &&
           other.tvdbId == this.tvdbId &&
           other.anidbId == this.anidbId &&
-          other.resolvedAt == this.resolvedAt);
+          other.resolvedAt == this.resolvedAt &&
+          other.enrichedProviders == this.enrichedProviders &&
+          other.notFoundUntil == this.notFoundUntil);
 }
 
 class MediaShowsCompanion extends UpdateCompanion<MediaShow> {
@@ -2325,6 +2412,8 @@ class MediaShowsCompanion extends UpdateCompanion<MediaShow> {
   final Value<int?> tvdbId;
   final Value<String?> anidbId;
   final Value<DateTime?> resolvedAt;
+  final Value<String> enrichedProviders;
+  final Value<DateTime?> notFoundUntil;
   const MediaShowsCompanion({
     this.id = const Value.absent(),
     this.groupTitle = const Value.absent(),
@@ -2350,6 +2439,8 @@ class MediaShowsCompanion extends UpdateCompanion<MediaShow> {
     this.tvdbId = const Value.absent(),
     this.anidbId = const Value.absent(),
     this.resolvedAt = const Value.absent(),
+    this.enrichedProviders = const Value.absent(),
+    this.notFoundUntil = const Value.absent(),
   });
   MediaShowsCompanion.insert({
     this.id = const Value.absent(),
@@ -2376,6 +2467,8 @@ class MediaShowsCompanion extends UpdateCompanion<MediaShow> {
     this.tvdbId = const Value.absent(),
     this.anidbId = const Value.absent(),
     this.resolvedAt = const Value.absent(),
+    this.enrichedProviders = const Value.absent(),
+    this.notFoundUntil = const Value.absent(),
   }) : groupTitle = Value(groupTitle);
   static Insertable<MediaShow> custom({
     Expression<int>? id,
@@ -2402,6 +2495,8 @@ class MediaShowsCompanion extends UpdateCompanion<MediaShow> {
     Expression<int>? tvdbId,
     Expression<String>? anidbId,
     Expression<DateTime>? resolvedAt,
+    Expression<String>? enrichedProviders,
+    Expression<DateTime>? notFoundUntil,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -2428,6 +2523,8 @@ class MediaShowsCompanion extends UpdateCompanion<MediaShow> {
       if (tvdbId != null) 'tvdb_id': tvdbId,
       if (anidbId != null) 'anidb_id': anidbId,
       if (resolvedAt != null) 'resolved_at': resolvedAt,
+      if (enrichedProviders != null) 'enriched_providers': enrichedProviders,
+      if (notFoundUntil != null) 'not_found_until': notFoundUntil,
     });
   }
 
@@ -2456,6 +2553,8 @@ class MediaShowsCompanion extends UpdateCompanion<MediaShow> {
     Value<int?>? tvdbId,
     Value<String?>? anidbId,
     Value<DateTime?>? resolvedAt,
+    Value<String>? enrichedProviders,
+    Value<DateTime?>? notFoundUntil,
   }) {
     return MediaShowsCompanion(
       id: id ?? this.id,
@@ -2482,6 +2581,8 @@ class MediaShowsCompanion extends UpdateCompanion<MediaShow> {
       tvdbId: tvdbId ?? this.tvdbId,
       anidbId: anidbId ?? this.anidbId,
       resolvedAt: resolvedAt ?? this.resolvedAt,
+      enrichedProviders: enrichedProviders ?? this.enrichedProviders,
+      notFoundUntil: notFoundUntil ?? this.notFoundUntil,
     );
   }
 
@@ -2560,6 +2661,12 @@ class MediaShowsCompanion extends UpdateCompanion<MediaShow> {
     if (resolvedAt.present) {
       map['resolved_at'] = Variable<DateTime>(resolvedAt.value);
     }
+    if (enrichedProviders.present) {
+      map['enriched_providers'] = Variable<String>(enrichedProviders.value);
+    }
+    if (notFoundUntil.present) {
+      map['not_found_until'] = Variable<DateTime>(notFoundUntil.value);
+    }
     return map;
   }
 
@@ -2589,7 +2696,501 @@ class MediaShowsCompanion extends UpdateCompanion<MediaShow> {
           ..write('anilistId: $anilistId, ')
           ..write('tvdbId: $tvdbId, ')
           ..write('anidbId: $anidbId, ')
-          ..write('resolvedAt: $resolvedAt')
+          ..write('resolvedAt: $resolvedAt, ')
+          ..write('enrichedProviders: $enrichedProviders, ')
+          ..write('notFoundUntil: $notFoundUntil')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $ShowAliasesTable extends ShowAliases
+    with TableInfo<$ShowAliasesTable, ShowAliase> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $ShowAliasesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _groupTitleMeta = const VerificationMeta(
+    'groupTitle',
+  );
+  @override
+  late final GeneratedColumn<String> groupTitle = GeneratedColumn<String>(
+    'group_title',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _showIdMeta = const VerificationMeta('showId');
+  @override
+  late final GeneratedColumn<int> showId = GeneratedColumn<int>(
+    'show_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES media_shows (id) ON DELETE CASCADE',
+    ),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [groupTitle, showId];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'show_aliases';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<ShowAliase> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('group_title')) {
+      context.handle(
+        _groupTitleMeta,
+        groupTitle.isAcceptableOrUnknown(data['group_title']!, _groupTitleMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_groupTitleMeta);
+    }
+    if (data.containsKey('show_id')) {
+      context.handle(
+        _showIdMeta,
+        showId.isAcceptableOrUnknown(data['show_id']!, _showIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_showIdMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {groupTitle};
+  @override
+  ShowAliase map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return ShowAliase(
+      groupTitle: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}group_title'],
+      )!,
+      showId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}show_id'],
+      )!,
+    );
+  }
+
+  @override
+  $ShowAliasesTable createAlias(String alias) {
+    return $ShowAliasesTable(attachedDatabase, alias);
+  }
+}
+
+class ShowAliase extends DataClass implements Insertable<ShowAliase> {
+  final String groupTitle;
+  final int showId;
+  const ShowAliase({required this.groupTitle, required this.showId});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['group_title'] = Variable<String>(groupTitle);
+    map['show_id'] = Variable<int>(showId);
+    return map;
+  }
+
+  ShowAliasesCompanion toCompanion(bool nullToAbsent) {
+    return ShowAliasesCompanion(
+      groupTitle: Value(groupTitle),
+      showId: Value(showId),
+    );
+  }
+
+  factory ShowAliase.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return ShowAliase(
+      groupTitle: serializer.fromJson<String>(json['groupTitle']),
+      showId: serializer.fromJson<int>(json['showId']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'groupTitle': serializer.toJson<String>(groupTitle),
+      'showId': serializer.toJson<int>(showId),
+    };
+  }
+
+  ShowAliase copyWith({String? groupTitle, int? showId}) => ShowAliase(
+    groupTitle: groupTitle ?? this.groupTitle,
+    showId: showId ?? this.showId,
+  );
+  ShowAliase copyWithCompanion(ShowAliasesCompanion data) {
+    return ShowAliase(
+      groupTitle: data.groupTitle.present
+          ? data.groupTitle.value
+          : this.groupTitle,
+      showId: data.showId.present ? data.showId.value : this.showId,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ShowAliase(')
+          ..write('groupTitle: $groupTitle, ')
+          ..write('showId: $showId')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(groupTitle, showId);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is ShowAliase &&
+          other.groupTitle == this.groupTitle &&
+          other.showId == this.showId);
+}
+
+class ShowAliasesCompanion extends UpdateCompanion<ShowAliase> {
+  final Value<String> groupTitle;
+  final Value<int> showId;
+  final Value<int> rowid;
+  const ShowAliasesCompanion({
+    this.groupTitle = const Value.absent(),
+    this.showId = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  ShowAliasesCompanion.insert({
+    required String groupTitle,
+    required int showId,
+    this.rowid = const Value.absent(),
+  }) : groupTitle = Value(groupTitle),
+       showId = Value(showId);
+  static Insertable<ShowAliase> custom({
+    Expression<String>? groupTitle,
+    Expression<int>? showId,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (groupTitle != null) 'group_title': groupTitle,
+      if (showId != null) 'show_id': showId,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  ShowAliasesCompanion copyWith({
+    Value<String>? groupTitle,
+    Value<int>? showId,
+    Value<int>? rowid,
+  }) {
+    return ShowAliasesCompanion(
+      groupTitle: groupTitle ?? this.groupTitle,
+      showId: showId ?? this.showId,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (groupTitle.present) {
+      map['group_title'] = Variable<String>(groupTitle.value);
+    }
+    if (showId.present) {
+      map['show_id'] = Variable<int>(showId.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ShowAliasesCompanion(')
+          ..write('groupTitle: $groupTitle, ')
+          ..write('showId: $showId, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $ShowExternalIdsTable extends ShowExternalIds
+    with TableInfo<$ShowExternalIdsTable, ShowExternalId> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $ShowExternalIdsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _providerMeta = const VerificationMeta(
+    'provider',
+  );
+  @override
+  late final GeneratedColumn<String> provider = GeneratedColumn<String>(
+    'provider',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _externalIdMeta = const VerificationMeta(
+    'externalId',
+  );
+  @override
+  late final GeneratedColumn<String> externalId = GeneratedColumn<String>(
+    'external_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _showIdMeta = const VerificationMeta('showId');
+  @override
+  late final GeneratedColumn<int> showId = GeneratedColumn<int>(
+    'show_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES media_shows (id) ON DELETE CASCADE',
+    ),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [provider, externalId, showId];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'show_external_ids';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<ShowExternalId> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('provider')) {
+      context.handle(
+        _providerMeta,
+        provider.isAcceptableOrUnknown(data['provider']!, _providerMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_providerMeta);
+    }
+    if (data.containsKey('external_id')) {
+      context.handle(
+        _externalIdMeta,
+        externalId.isAcceptableOrUnknown(data['external_id']!, _externalIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_externalIdMeta);
+    }
+    if (data.containsKey('show_id')) {
+      context.handle(
+        _showIdMeta,
+        showId.isAcceptableOrUnknown(data['show_id']!, _showIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_showIdMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {provider, externalId};
+  @override
+  ShowExternalId map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return ShowExternalId(
+      provider: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}provider'],
+      )!,
+      externalId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}external_id'],
+      )!,
+      showId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}show_id'],
+      )!,
+    );
+  }
+
+  @override
+  $ShowExternalIdsTable createAlias(String alias) {
+    return $ShowExternalIdsTable(attachedDatabase, alias);
+  }
+}
+
+class ShowExternalId extends DataClass implements Insertable<ShowExternalId> {
+  final String provider;
+  final String externalId;
+  final int showId;
+  const ShowExternalId({
+    required this.provider,
+    required this.externalId,
+    required this.showId,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['provider'] = Variable<String>(provider);
+    map['external_id'] = Variable<String>(externalId);
+    map['show_id'] = Variable<int>(showId);
+    return map;
+  }
+
+  ShowExternalIdsCompanion toCompanion(bool nullToAbsent) {
+    return ShowExternalIdsCompanion(
+      provider: Value(provider),
+      externalId: Value(externalId),
+      showId: Value(showId),
+    );
+  }
+
+  factory ShowExternalId.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return ShowExternalId(
+      provider: serializer.fromJson<String>(json['provider']),
+      externalId: serializer.fromJson<String>(json['externalId']),
+      showId: serializer.fromJson<int>(json['showId']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'provider': serializer.toJson<String>(provider),
+      'externalId': serializer.toJson<String>(externalId),
+      'showId': serializer.toJson<int>(showId),
+    };
+  }
+
+  ShowExternalId copyWith({
+    String? provider,
+    String? externalId,
+    int? showId,
+  }) => ShowExternalId(
+    provider: provider ?? this.provider,
+    externalId: externalId ?? this.externalId,
+    showId: showId ?? this.showId,
+  );
+  ShowExternalId copyWithCompanion(ShowExternalIdsCompanion data) {
+    return ShowExternalId(
+      provider: data.provider.present ? data.provider.value : this.provider,
+      externalId: data.externalId.present
+          ? data.externalId.value
+          : this.externalId,
+      showId: data.showId.present ? data.showId.value : this.showId,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ShowExternalId(')
+          ..write('provider: $provider, ')
+          ..write('externalId: $externalId, ')
+          ..write('showId: $showId')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(provider, externalId, showId);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is ShowExternalId &&
+          other.provider == this.provider &&
+          other.externalId == this.externalId &&
+          other.showId == this.showId);
+}
+
+class ShowExternalIdsCompanion extends UpdateCompanion<ShowExternalId> {
+  final Value<String> provider;
+  final Value<String> externalId;
+  final Value<int> showId;
+  final Value<int> rowid;
+  const ShowExternalIdsCompanion({
+    this.provider = const Value.absent(),
+    this.externalId = const Value.absent(),
+    this.showId = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  ShowExternalIdsCompanion.insert({
+    required String provider,
+    required String externalId,
+    required int showId,
+    this.rowid = const Value.absent(),
+  }) : provider = Value(provider),
+       externalId = Value(externalId),
+       showId = Value(showId);
+  static Insertable<ShowExternalId> custom({
+    Expression<String>? provider,
+    Expression<String>? externalId,
+    Expression<int>? showId,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (provider != null) 'provider': provider,
+      if (externalId != null) 'external_id': externalId,
+      if (showId != null) 'show_id': showId,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  ShowExternalIdsCompanion copyWith({
+    Value<String>? provider,
+    Value<String>? externalId,
+    Value<int>? showId,
+    Value<int>? rowid,
+  }) {
+    return ShowExternalIdsCompanion(
+      provider: provider ?? this.provider,
+      externalId: externalId ?? this.externalId,
+      showId: showId ?? this.showId,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (provider.present) {
+      map['provider'] = Variable<String>(provider.value);
+    }
+    if (externalId.present) {
+      map['external_id'] = Variable<String>(externalId.value);
+    }
+    if (showId.present) {
+      map['show_id'] = Variable<int>(showId.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ShowExternalIdsCompanion(')
+          ..write('provider: $provider, ')
+          ..write('externalId: $externalId, ')
+          ..write('showId: $showId, ')
+          ..write('rowid: $rowid')
           ..write(')'))
         .toString();
   }
@@ -3240,6 +3841,15 @@ class $SavedShowsTable extends SavedShows
     requiredDuringInsert: true,
     defaultConstraints: GeneratedColumn.constraintIsAlways('UNIQUE'),
   );
+  static const VerificationMeta _showIdMeta = const VerificationMeta('showId');
+  @override
+  late final GeneratedColumn<int> showId = GeneratedColumn<int>(
+    'show_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _savedAtMeta = const VerificationMeta(
     'savedAt',
   );
@@ -3253,7 +3863,7 @@ class $SavedShowsTable extends SavedShows
     defaultValue: currentDateAndTime,
   );
   @override
-  List<GeneratedColumn> get $columns => [id, groupTitle, savedAt];
+  List<GeneratedColumn> get $columns => [id, groupTitle, showId, savedAt];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -3276,6 +3886,12 @@ class $SavedShowsTable extends SavedShows
       );
     } else if (isInserting) {
       context.missing(_groupTitleMeta);
+    }
+    if (data.containsKey('show_id')) {
+      context.handle(
+        _showIdMeta,
+        showId.isAcceptableOrUnknown(data['show_id']!, _showIdMeta),
+      );
     }
     if (data.containsKey('saved_at')) {
       context.handle(
@@ -3300,6 +3916,10 @@ class $SavedShowsTable extends SavedShows
         DriftSqlType.string,
         data['${effectivePrefix}group_title'],
       )!,
+      showId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}show_id'],
+      ),
       savedAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}saved_at'],
@@ -3316,10 +3936,12 @@ class $SavedShowsTable extends SavedShows
 class SavedShow extends DataClass implements Insertable<SavedShow> {
   final int id;
   final String groupTitle;
+  final int? showId;
   final DateTime savedAt;
   const SavedShow({
     required this.id,
     required this.groupTitle,
+    this.showId,
     required this.savedAt,
   });
   @override
@@ -3327,6 +3949,9 @@ class SavedShow extends DataClass implements Insertable<SavedShow> {
     final map = <String, Expression>{};
     map['id'] = Variable<int>(id);
     map['group_title'] = Variable<String>(groupTitle);
+    if (!nullToAbsent || showId != null) {
+      map['show_id'] = Variable<int>(showId);
+    }
     map['saved_at'] = Variable<DateTime>(savedAt);
     return map;
   }
@@ -3335,6 +3960,9 @@ class SavedShow extends DataClass implements Insertable<SavedShow> {
     return SavedShowsCompanion(
       id: Value(id),
       groupTitle: Value(groupTitle),
+      showId: showId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(showId),
       savedAt: Value(savedAt),
     );
   }
@@ -3347,6 +3975,7 @@ class SavedShow extends DataClass implements Insertable<SavedShow> {
     return SavedShow(
       id: serializer.fromJson<int>(json['id']),
       groupTitle: serializer.fromJson<String>(json['groupTitle']),
+      showId: serializer.fromJson<int?>(json['showId']),
       savedAt: serializer.fromJson<DateTime>(json['savedAt']),
     );
   }
@@ -3356,22 +3985,29 @@ class SavedShow extends DataClass implements Insertable<SavedShow> {
     return <String, dynamic>{
       'id': serializer.toJson<int>(id),
       'groupTitle': serializer.toJson<String>(groupTitle),
+      'showId': serializer.toJson<int?>(showId),
       'savedAt': serializer.toJson<DateTime>(savedAt),
     };
   }
 
-  SavedShow copyWith({int? id, String? groupTitle, DateTime? savedAt}) =>
-      SavedShow(
-        id: id ?? this.id,
-        groupTitle: groupTitle ?? this.groupTitle,
-        savedAt: savedAt ?? this.savedAt,
-      );
+  SavedShow copyWith({
+    int? id,
+    String? groupTitle,
+    Value<int?> showId = const Value.absent(),
+    DateTime? savedAt,
+  }) => SavedShow(
+    id: id ?? this.id,
+    groupTitle: groupTitle ?? this.groupTitle,
+    showId: showId.present ? showId.value : this.showId,
+    savedAt: savedAt ?? this.savedAt,
+  );
   SavedShow copyWithCompanion(SavedShowsCompanion data) {
     return SavedShow(
       id: data.id.present ? data.id.value : this.id,
       groupTitle: data.groupTitle.present
           ? data.groupTitle.value
           : this.groupTitle,
+      showId: data.showId.present ? data.showId.value : this.showId,
       savedAt: data.savedAt.present ? data.savedAt.value : this.savedAt,
     );
   }
@@ -3381,44 +4017,51 @@ class SavedShow extends DataClass implements Insertable<SavedShow> {
     return (StringBuffer('SavedShow(')
           ..write('id: $id, ')
           ..write('groupTitle: $groupTitle, ')
+          ..write('showId: $showId, ')
           ..write('savedAt: $savedAt')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(id, groupTitle, savedAt);
+  int get hashCode => Object.hash(id, groupTitle, showId, savedAt);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       (other is SavedShow &&
           other.id == this.id &&
           other.groupTitle == this.groupTitle &&
+          other.showId == this.showId &&
           other.savedAt == this.savedAt);
 }
 
 class SavedShowsCompanion extends UpdateCompanion<SavedShow> {
   final Value<int> id;
   final Value<String> groupTitle;
+  final Value<int?> showId;
   final Value<DateTime> savedAt;
   const SavedShowsCompanion({
     this.id = const Value.absent(),
     this.groupTitle = const Value.absent(),
+    this.showId = const Value.absent(),
     this.savedAt = const Value.absent(),
   });
   SavedShowsCompanion.insert({
     this.id = const Value.absent(),
     required String groupTitle,
+    this.showId = const Value.absent(),
     this.savedAt = const Value.absent(),
   }) : groupTitle = Value(groupTitle);
   static Insertable<SavedShow> custom({
     Expression<int>? id,
     Expression<String>? groupTitle,
+    Expression<int>? showId,
     Expression<DateTime>? savedAt,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
       if (groupTitle != null) 'group_title': groupTitle,
+      if (showId != null) 'show_id': showId,
       if (savedAt != null) 'saved_at': savedAt,
     });
   }
@@ -3426,11 +4069,13 @@ class SavedShowsCompanion extends UpdateCompanion<SavedShow> {
   SavedShowsCompanion copyWith({
     Value<int>? id,
     Value<String>? groupTitle,
+    Value<int?>? showId,
     Value<DateTime>? savedAt,
   }) {
     return SavedShowsCompanion(
       id: id ?? this.id,
       groupTitle: groupTitle ?? this.groupTitle,
+      showId: showId ?? this.showId,
       savedAt: savedAt ?? this.savedAt,
     );
   }
@@ -3444,6 +4089,9 @@ class SavedShowsCompanion extends UpdateCompanion<SavedShow> {
     if (groupTitle.present) {
       map['group_title'] = Variable<String>(groupTitle.value);
     }
+    if (showId.present) {
+      map['show_id'] = Variable<int>(showId.value);
+    }
     if (savedAt.present) {
       map['saved_at'] = Variable<DateTime>(savedAt.value);
     }
@@ -3455,6 +4103,7 @@ class SavedShowsCompanion extends UpdateCompanion<SavedShow> {
     return (StringBuffer('SavedShowsCompanion(')
           ..write('id: $id, ')
           ..write('groupTitle: $groupTitle, ')
+          ..write('showId: $showId, ')
           ..write('savedAt: $savedAt')
           ..write(')'))
         .toString();
@@ -3490,6 +4139,15 @@ class $WatchHistoryTable extends WatchHistory
     false,
     type: DriftSqlType.string,
     requiredDuringInsert: true,
+  );
+  static const VerificationMeta _showIdMeta = const VerificationMeta('showId');
+  @override
+  late final GeneratedColumn<int> showId = GeneratedColumn<int>(
+    'show_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
   );
   static const VerificationMeta _mediaItemIdMeta = const VerificationMeta(
     'mediaItemId',
@@ -3603,6 +4261,7 @@ class $WatchHistoryTable extends WatchHistory
   List<GeneratedColumn> get $columns => [
     id,
     groupTitle,
+    showId,
     mediaItemId,
     season,
     episode,
@@ -3635,6 +4294,12 @@ class $WatchHistoryTable extends WatchHistory
       );
     } else if (isInserting) {
       context.missing(_groupTitleMeta);
+    }
+    if (data.containsKey('show_id')) {
+      context.handle(
+        _showIdMeta,
+        showId.isAcceptableOrUnknown(data['show_id']!, _showIdMeta),
+      );
     }
     if (data.containsKey('media_item_id')) {
       context.handle(
@@ -3721,6 +4386,10 @@ class $WatchHistoryTable extends WatchHistory
         DriftSqlType.string,
         data['${effectivePrefix}group_title'],
       )!,
+      showId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}show_id'],
+      ),
       mediaItemId: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}media_item_id'],
@@ -3770,6 +4439,7 @@ class WatchHistoryData extends DataClass
     implements Insertable<WatchHistoryData> {
   final int id;
   final String groupTitle;
+  final int? showId;
   final int? mediaItemId;
   final int? season;
   final int? episode;
@@ -3782,6 +4452,7 @@ class WatchHistoryData extends DataClass
   const WatchHistoryData({
     required this.id,
     required this.groupTitle,
+    this.showId,
     this.mediaItemId,
     this.season,
     this.episode,
@@ -3797,6 +4468,9 @@ class WatchHistoryData extends DataClass
     final map = <String, Expression>{};
     map['id'] = Variable<int>(id);
     map['group_title'] = Variable<String>(groupTitle);
+    if (!nullToAbsent || showId != null) {
+      map['show_id'] = Variable<int>(showId);
+    }
     if (!nullToAbsent || mediaItemId != null) {
       map['media_item_id'] = Variable<int>(mediaItemId);
     }
@@ -3821,6 +4495,9 @@ class WatchHistoryData extends DataClass
     return WatchHistoryCompanion(
       id: Value(id),
       groupTitle: Value(groupTitle),
+      showId: showId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(showId),
       mediaItemId: mediaItemId == null && nullToAbsent
           ? const Value.absent()
           : Value(mediaItemId),
@@ -3849,6 +4526,7 @@ class WatchHistoryData extends DataClass
     return WatchHistoryData(
       id: serializer.fromJson<int>(json['id']),
       groupTitle: serializer.fromJson<String>(json['groupTitle']),
+      showId: serializer.fromJson<int?>(json['showId']),
       mediaItemId: serializer.fromJson<int?>(json['mediaItemId']),
       season: serializer.fromJson<int?>(json['season']),
       episode: serializer.fromJson<int?>(json['episode']),
@@ -3866,6 +4544,7 @@ class WatchHistoryData extends DataClass
     return <String, dynamic>{
       'id': serializer.toJson<int>(id),
       'groupTitle': serializer.toJson<String>(groupTitle),
+      'showId': serializer.toJson<int?>(showId),
       'mediaItemId': serializer.toJson<int?>(mediaItemId),
       'season': serializer.toJson<int?>(season),
       'episode': serializer.toJson<int?>(episode),
@@ -3881,6 +4560,7 @@ class WatchHistoryData extends DataClass
   WatchHistoryData copyWith({
     int? id,
     String? groupTitle,
+    Value<int?> showId = const Value.absent(),
     Value<int?> mediaItemId = const Value.absent(),
     Value<int?> season = const Value.absent(),
     Value<int?> episode = const Value.absent(),
@@ -3893,6 +4573,7 @@ class WatchHistoryData extends DataClass
   }) => WatchHistoryData(
     id: id ?? this.id,
     groupTitle: groupTitle ?? this.groupTitle,
+    showId: showId.present ? showId.value : this.showId,
     mediaItemId: mediaItemId.present ? mediaItemId.value : this.mediaItemId,
     season: season.present ? season.value : this.season,
     episode: episode.present ? episode.value : this.episode,
@@ -3909,6 +4590,7 @@ class WatchHistoryData extends DataClass
       groupTitle: data.groupTitle.present
           ? data.groupTitle.value
           : this.groupTitle,
+      showId: data.showId.present ? data.showId.value : this.showId,
       mediaItemId: data.mediaItemId.present
           ? data.mediaItemId.value
           : this.mediaItemId,
@@ -3938,6 +4620,7 @@ class WatchHistoryData extends DataClass
     return (StringBuffer('WatchHistoryData(')
           ..write('id: $id, ')
           ..write('groupTitle: $groupTitle, ')
+          ..write('showId: $showId, ')
           ..write('mediaItemId: $mediaItemId, ')
           ..write('season: $season, ')
           ..write('episode: $episode, ')
@@ -3955,6 +4638,7 @@ class WatchHistoryData extends DataClass
   int get hashCode => Object.hash(
     id,
     groupTitle,
+    showId,
     mediaItemId,
     season,
     episode,
@@ -3971,6 +4655,7 @@ class WatchHistoryData extends DataClass
       (other is WatchHistoryData &&
           other.id == this.id &&
           other.groupTitle == this.groupTitle &&
+          other.showId == this.showId &&
           other.mediaItemId == this.mediaItemId &&
           other.season == this.season &&
           other.episode == this.episode &&
@@ -3985,6 +4670,7 @@ class WatchHistoryData extends DataClass
 class WatchHistoryCompanion extends UpdateCompanion<WatchHistoryData> {
   final Value<int> id;
   final Value<String> groupTitle;
+  final Value<int?> showId;
   final Value<int?> mediaItemId;
   final Value<int?> season;
   final Value<int?> episode;
@@ -3997,6 +4683,7 @@ class WatchHistoryCompanion extends UpdateCompanion<WatchHistoryData> {
   const WatchHistoryCompanion({
     this.id = const Value.absent(),
     this.groupTitle = const Value.absent(),
+    this.showId = const Value.absent(),
     this.mediaItemId = const Value.absent(),
     this.season = const Value.absent(),
     this.episode = const Value.absent(),
@@ -4010,6 +4697,7 @@ class WatchHistoryCompanion extends UpdateCompanion<WatchHistoryData> {
   WatchHistoryCompanion.insert({
     this.id = const Value.absent(),
     required String groupTitle,
+    this.showId = const Value.absent(),
     this.mediaItemId = const Value.absent(),
     this.season = const Value.absent(),
     this.episode = const Value.absent(),
@@ -4024,6 +4712,7 @@ class WatchHistoryCompanion extends UpdateCompanion<WatchHistoryData> {
   static Insertable<WatchHistoryData> custom({
     Expression<int>? id,
     Expression<String>? groupTitle,
+    Expression<int>? showId,
     Expression<int>? mediaItemId,
     Expression<int>? season,
     Expression<int>? episode,
@@ -4037,6 +4726,7 @@ class WatchHistoryCompanion extends UpdateCompanion<WatchHistoryData> {
     return RawValuesInsertable({
       if (id != null) 'id': id,
       if (groupTitle != null) 'group_title': groupTitle,
+      if (showId != null) 'show_id': showId,
       if (mediaItemId != null) 'media_item_id': mediaItemId,
       if (season != null) 'season': season,
       if (episode != null) 'episode': episode,
@@ -4052,6 +4742,7 @@ class WatchHistoryCompanion extends UpdateCompanion<WatchHistoryData> {
   WatchHistoryCompanion copyWith({
     Value<int>? id,
     Value<String>? groupTitle,
+    Value<int?>? showId,
     Value<int?>? mediaItemId,
     Value<int?>? season,
     Value<int?>? episode,
@@ -4065,6 +4756,7 @@ class WatchHistoryCompanion extends UpdateCompanion<WatchHistoryData> {
     return WatchHistoryCompanion(
       id: id ?? this.id,
       groupTitle: groupTitle ?? this.groupTitle,
+      showId: showId ?? this.showId,
       mediaItemId: mediaItemId ?? this.mediaItemId,
       season: season ?? this.season,
       episode: episode ?? this.episode,
@@ -4085,6 +4777,9 @@ class WatchHistoryCompanion extends UpdateCompanion<WatchHistoryData> {
     }
     if (groupTitle.present) {
       map['group_title'] = Variable<String>(groupTitle.value);
+    }
+    if (showId.present) {
+      map['show_id'] = Variable<int>(showId.value);
     }
     if (mediaItemId.present) {
       map['media_item_id'] = Variable<int>(mediaItemId.value);
@@ -4121,6 +4816,7 @@ class WatchHistoryCompanion extends UpdateCompanion<WatchHistoryData> {
     return (StringBuffer('WatchHistoryCompanion(')
           ..write('id: $id, ')
           ..write('groupTitle: $groupTitle, ')
+          ..write('showId: $showId, ')
           ..write('mediaItemId: $mediaItemId, ')
           ..write('season: $season, ')
           ..write('episode: $episode, ')
@@ -4152,6 +4848,15 @@ class $ShowEpisodesCacheTable extends ShowEpisodesCache
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _showIdMeta = const VerificationMeta('showId');
+  @override
+  late final GeneratedColumn<int> showId = GeneratedColumn<int>(
+    'show_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _episodesJsonMeta = const VerificationMeta(
     'episodesJson',
   );
@@ -4176,7 +4881,12 @@ class $ShowEpisodesCacheTable extends ShowEpisodesCache
     defaultValue: currentDateAndTime,
   );
   @override
-  List<GeneratedColumn> get $columns => [groupTitle, episodesJson, cachedAt];
+  List<GeneratedColumn> get $columns => [
+    groupTitle,
+    showId,
+    episodesJson,
+    cachedAt,
+  ];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -4196,6 +4906,12 @@ class $ShowEpisodesCacheTable extends ShowEpisodesCache
       );
     } else if (isInserting) {
       context.missing(_groupTitleMeta);
+    }
+    if (data.containsKey('show_id')) {
+      context.handle(
+        _showIdMeta,
+        showId.isAcceptableOrUnknown(data['show_id']!, _showIdMeta),
+      );
     }
     if (data.containsKey('episodes_json')) {
       context.handle(
@@ -4227,6 +4943,10 @@ class $ShowEpisodesCacheTable extends ShowEpisodesCache
         DriftSqlType.string,
         data['${effectivePrefix}group_title'],
       )!,
+      showId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}show_id'],
+      ),
       episodesJson: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}episodes_json'],
@@ -4247,10 +4967,12 @@ class $ShowEpisodesCacheTable extends ShowEpisodesCache
 class ShowEpisodesCacheData extends DataClass
     implements Insertable<ShowEpisodesCacheData> {
   final String groupTitle;
+  final int? showId;
   final String episodesJson;
   final DateTime cachedAt;
   const ShowEpisodesCacheData({
     required this.groupTitle,
+    this.showId,
     required this.episodesJson,
     required this.cachedAt,
   });
@@ -4258,6 +4980,9 @@ class ShowEpisodesCacheData extends DataClass
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
     map['group_title'] = Variable<String>(groupTitle);
+    if (!nullToAbsent || showId != null) {
+      map['show_id'] = Variable<int>(showId);
+    }
     map['episodes_json'] = Variable<String>(episodesJson);
     map['cached_at'] = Variable<DateTime>(cachedAt);
     return map;
@@ -4266,6 +4991,9 @@ class ShowEpisodesCacheData extends DataClass
   ShowEpisodesCacheCompanion toCompanion(bool nullToAbsent) {
     return ShowEpisodesCacheCompanion(
       groupTitle: Value(groupTitle),
+      showId: showId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(showId),
       episodesJson: Value(episodesJson),
       cachedAt: Value(cachedAt),
     );
@@ -4278,6 +5006,7 @@ class ShowEpisodesCacheData extends DataClass
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return ShowEpisodesCacheData(
       groupTitle: serializer.fromJson<String>(json['groupTitle']),
+      showId: serializer.fromJson<int?>(json['showId']),
       episodesJson: serializer.fromJson<String>(json['episodesJson']),
       cachedAt: serializer.fromJson<DateTime>(json['cachedAt']),
     );
@@ -4287,6 +5016,7 @@ class ShowEpisodesCacheData extends DataClass
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return <String, dynamic>{
       'groupTitle': serializer.toJson<String>(groupTitle),
+      'showId': serializer.toJson<int?>(showId),
       'episodesJson': serializer.toJson<String>(episodesJson),
       'cachedAt': serializer.toJson<DateTime>(cachedAt),
     };
@@ -4294,10 +5024,12 @@ class ShowEpisodesCacheData extends DataClass
 
   ShowEpisodesCacheData copyWith({
     String? groupTitle,
+    Value<int?> showId = const Value.absent(),
     String? episodesJson,
     DateTime? cachedAt,
   }) => ShowEpisodesCacheData(
     groupTitle: groupTitle ?? this.groupTitle,
+    showId: showId.present ? showId.value : this.showId,
     episodesJson: episodesJson ?? this.episodesJson,
     cachedAt: cachedAt ?? this.cachedAt,
   );
@@ -4306,6 +5038,7 @@ class ShowEpisodesCacheData extends DataClass
       groupTitle: data.groupTitle.present
           ? data.groupTitle.value
           : this.groupTitle,
+      showId: data.showId.present ? data.showId.value : this.showId,
       episodesJson: data.episodesJson.present
           ? data.episodesJson.value
           : this.episodesJson,
@@ -4317,6 +5050,7 @@ class ShowEpisodesCacheData extends DataClass
   String toString() {
     return (StringBuffer('ShowEpisodesCacheData(')
           ..write('groupTitle: $groupTitle, ')
+          ..write('showId: $showId, ')
           ..write('episodesJson: $episodesJson, ')
           ..write('cachedAt: $cachedAt')
           ..write(')'))
@@ -4324,12 +5058,13 @@ class ShowEpisodesCacheData extends DataClass
   }
 
   @override
-  int get hashCode => Object.hash(groupTitle, episodesJson, cachedAt);
+  int get hashCode => Object.hash(groupTitle, showId, episodesJson, cachedAt);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       (other is ShowEpisodesCacheData &&
           other.groupTitle == this.groupTitle &&
+          other.showId == this.showId &&
           other.episodesJson == this.episodesJson &&
           other.cachedAt == this.cachedAt);
 }
@@ -4337,17 +5072,20 @@ class ShowEpisodesCacheData extends DataClass
 class ShowEpisodesCacheCompanion
     extends UpdateCompanion<ShowEpisodesCacheData> {
   final Value<String> groupTitle;
+  final Value<int?> showId;
   final Value<String> episodesJson;
   final Value<DateTime> cachedAt;
   final Value<int> rowid;
   const ShowEpisodesCacheCompanion({
     this.groupTitle = const Value.absent(),
+    this.showId = const Value.absent(),
     this.episodesJson = const Value.absent(),
     this.cachedAt = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   ShowEpisodesCacheCompanion.insert({
     required String groupTitle,
+    this.showId = const Value.absent(),
     required String episodesJson,
     this.cachedAt = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -4355,12 +5093,14 @@ class ShowEpisodesCacheCompanion
        episodesJson = Value(episodesJson);
   static Insertable<ShowEpisodesCacheData> custom({
     Expression<String>? groupTitle,
+    Expression<int>? showId,
     Expression<String>? episodesJson,
     Expression<DateTime>? cachedAt,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
       if (groupTitle != null) 'group_title': groupTitle,
+      if (showId != null) 'show_id': showId,
       if (episodesJson != null) 'episodes_json': episodesJson,
       if (cachedAt != null) 'cached_at': cachedAt,
       if (rowid != null) 'rowid': rowid,
@@ -4369,12 +5109,14 @@ class ShowEpisodesCacheCompanion
 
   ShowEpisodesCacheCompanion copyWith({
     Value<String>? groupTitle,
+    Value<int?>? showId,
     Value<String>? episodesJson,
     Value<DateTime>? cachedAt,
     Value<int>? rowid,
   }) {
     return ShowEpisodesCacheCompanion(
       groupTitle: groupTitle ?? this.groupTitle,
+      showId: showId ?? this.showId,
       episodesJson: episodesJson ?? this.episodesJson,
       cachedAt: cachedAt ?? this.cachedAt,
       rowid: rowid ?? this.rowid,
@@ -4386,6 +5128,9 @@ class ShowEpisodesCacheCompanion
     final map = <String, Expression>{};
     if (groupTitle.present) {
       map['group_title'] = Variable<String>(groupTitle.value);
+    }
+    if (showId.present) {
+      map['show_id'] = Variable<int>(showId.value);
     }
     if (episodesJson.present) {
       map['episodes_json'] = Variable<String>(episodesJson.value);
@@ -4403,6 +5148,7 @@ class ShowEpisodesCacheCompanion
   String toString() {
     return (StringBuffer('ShowEpisodesCacheCompanion(')
           ..write('groupTitle: $groupTitle, ')
+          ..write('showId: $showId, ')
           ..write('episodesJson: $episodesJson, ')
           ..write('cachedAt: $cachedAt, ')
           ..write('rowid: $rowid')
@@ -4417,6 +5163,10 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $SourcesTable sources = $SourcesTable(this);
   late final $MediaItemsTable mediaItems = $MediaItemsTable(this);
   late final $MediaShowsTable mediaShows = $MediaShowsTable(this);
+  late final $ShowAliasesTable showAliases = $ShowAliasesTable(this);
+  late final $ShowExternalIdsTable showExternalIds = $ShowExternalIdsTable(
+    this,
+  );
   late final $IndexedFoldersTable indexedFolders = $IndexedFoldersTable(this);
   late final $SavedShowsTable savedShows = $SavedShowsTable(this);
   late final $WatchHistoryTable watchHistory = $WatchHistoryTable(this);
@@ -4446,6 +5196,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     sources,
     mediaItems,
     mediaShows,
+    showAliases,
+    showExternalIds,
     indexedFolders,
     savedShows,
     watchHistory,
@@ -4455,6 +5207,23 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     idxWatchHistoryLookup,
     idxWatchHistoryLastWatched,
   ];
+  @override
+  StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'media_shows',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('show_aliases', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'media_shows',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('show_external_ids', kind: UpdateKind.delete)],
+    ),
+  ]);
 }
 
 typedef $$SourcesTableCreateCompanionBuilder =
@@ -5497,6 +6266,8 @@ typedef $$MediaShowsTableCreateCompanionBuilder =
       Value<int?> tvdbId,
       Value<String?> anidbId,
       Value<DateTime?> resolvedAt,
+      Value<String> enrichedProviders,
+      Value<DateTime?> notFoundUntil,
     });
 typedef $$MediaShowsTableUpdateCompanionBuilder =
     MediaShowsCompanion Function({
@@ -5524,7 +6295,52 @@ typedef $$MediaShowsTableUpdateCompanionBuilder =
       Value<int?> tvdbId,
       Value<String?> anidbId,
       Value<DateTime?> resolvedAt,
+      Value<String> enrichedProviders,
+      Value<DateTime?> notFoundUntil,
     });
+
+final class $$MediaShowsTableReferences
+    extends BaseReferences<_$AppDatabase, $MediaShowsTable, MediaShow> {
+  $$MediaShowsTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static MultiTypedResultKey<$ShowAliasesTable, List<ShowAliase>>
+  _showAliasesRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.showAliases,
+    aliasName: 'media_shows__id__show_aliases__show_id',
+  );
+
+  $$ShowAliasesTableProcessedTableManager get showAliasesRefs {
+    final manager = $$ShowAliasesTableTableManager(
+      $_db,
+      $_db.showAliases,
+    ).filter((f) => f.showId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_showAliasesRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$ShowExternalIdsTable, List<ShowExternalId>>
+  _showExternalIdsRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.showExternalIds,
+    aliasName: 'media_shows__id__show_external_ids__show_id',
+  );
+
+  $$ShowExternalIdsTableProcessedTableManager get showExternalIdsRefs {
+    final manager = $$ShowExternalIdsTableTableManager(
+      $_db,
+      $_db.showExternalIds,
+    ).filter((f) => f.showId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _showExternalIdsRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+}
 
 class $$MediaShowsTableFilterComposer
     extends Composer<_$AppDatabase, $MediaShowsTable> {
@@ -5654,6 +6470,66 @@ class $$MediaShowsTableFilterComposer
     column: $table.resolvedAt,
     builder: (column) => ColumnFilters(column),
   );
+
+  ColumnFilters<String> get enrichedProviders => $composableBuilder(
+    column: $table.enrichedProviders,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get notFoundUntil => $composableBuilder(
+    column: $table.notFoundUntil,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  Expression<bool> showAliasesRefs(
+    Expression<bool> Function($$ShowAliasesTableFilterComposer f) f,
+  ) {
+    final $$ShowAliasesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.showAliases,
+      getReferencedColumn: (t) => t.showId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ShowAliasesTableFilterComposer(
+            $db: $db,
+            $table: $db.showAliases,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> showExternalIdsRefs(
+    Expression<bool> Function($$ShowExternalIdsTableFilterComposer f) f,
+  ) {
+    final $$ShowExternalIdsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.showExternalIds,
+      getReferencedColumn: (t) => t.showId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ShowExternalIdsTableFilterComposer(
+            $db: $db,
+            $table: $db.showExternalIds,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$MediaShowsTableOrderingComposer
@@ -5784,6 +6660,16 @@ class $$MediaShowsTableOrderingComposer
     column: $table.resolvedAt,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get enrichedProviders => $composableBuilder(
+    column: $table.enrichedProviders,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get notFoundUntil => $composableBuilder(
+    column: $table.notFoundUntil,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$MediaShowsTableAnnotationComposer
@@ -5884,6 +6770,66 @@ class $$MediaShowsTableAnnotationComposer
     column: $table.resolvedAt,
     builder: (column) => column,
   );
+
+  GeneratedColumn<String> get enrichedProviders => $composableBuilder(
+    column: $table.enrichedProviders,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get notFoundUntil => $composableBuilder(
+    column: $table.notFoundUntil,
+    builder: (column) => column,
+  );
+
+  Expression<T> showAliasesRefs<T extends Object>(
+    Expression<T> Function($$ShowAliasesTableAnnotationComposer a) f,
+  ) {
+    final $$ShowAliasesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.showAliases,
+      getReferencedColumn: (t) => t.showId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ShowAliasesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.showAliases,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<T> showExternalIdsRefs<T extends Object>(
+    Expression<T> Function($$ShowExternalIdsTableAnnotationComposer a) f,
+  ) {
+    final $$ShowExternalIdsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.showExternalIds,
+      getReferencedColumn: (t) => t.showId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ShowExternalIdsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.showExternalIds,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$MediaShowsTableTableManager
@@ -5897,12 +6843,12 @@ class $$MediaShowsTableTableManager
           $$MediaShowsTableAnnotationComposer,
           $$MediaShowsTableCreateCompanionBuilder,
           $$MediaShowsTableUpdateCompanionBuilder,
-          (
-            MediaShow,
-            BaseReferences<_$AppDatabase, $MediaShowsTable, MediaShow>,
-          ),
+          (MediaShow, $$MediaShowsTableReferences),
           MediaShow,
-          PrefetchHooks Function()
+          PrefetchHooks Function({
+            bool showAliasesRefs,
+            bool showExternalIdsRefs,
+          })
         > {
   $$MediaShowsTableTableManager(_$AppDatabase db, $MediaShowsTable table)
     : super(
@@ -5941,6 +6887,8 @@ class $$MediaShowsTableTableManager
                 Value<int?> tvdbId = const Value.absent(),
                 Value<String?> anidbId = const Value.absent(),
                 Value<DateTime?> resolvedAt = const Value.absent(),
+                Value<String> enrichedProviders = const Value.absent(),
+                Value<DateTime?> notFoundUntil = const Value.absent(),
               }) => MediaShowsCompanion(
                 id: id,
                 groupTitle: groupTitle,
@@ -5966,6 +6914,8 @@ class $$MediaShowsTableTableManager
                 tvdbId: tvdbId,
                 anidbId: anidbId,
                 resolvedAt: resolvedAt,
+                enrichedProviders: enrichedProviders,
+                notFoundUntil: notFoundUntil,
               ),
           createCompanionCallback:
               ({
@@ -5993,6 +6943,8 @@ class $$MediaShowsTableTableManager
                 Value<int?> tvdbId = const Value.absent(),
                 Value<String?> anidbId = const Value.absent(),
                 Value<DateTime?> resolvedAt = const Value.absent(),
+                Value<String> enrichedProviders = const Value.absent(),
+                Value<DateTime?> notFoundUntil = const Value.absent(),
               }) => MediaShowsCompanion.insert(
                 id: id,
                 groupTitle: groupTitle,
@@ -6018,20 +6970,72 @@ class $$MediaShowsTableTableManager
                 tvdbId: tvdbId,
                 anidbId: anidbId,
                 resolvedAt: resolvedAt,
+                enrichedProviders: enrichedProviders,
+                notFoundUntil: notFoundUntil,
               ),
           withReferenceMapper: (p0) => p0
               .map(
                 (e) => (
                   e.readTable<$MediaShowsTable, MediaShow>(table),
-                  BaseReferences<_$AppDatabase, $MediaShowsTable, MediaShow>(
-                    db,
-                    table,
-                    e,
-                  ),
+                  $$MediaShowsTableReferences(db, table, e),
                 ),
               )
               .toList(),
-          prefetchHooksCallback: null,
+          prefetchHooksCallback:
+              ({showAliasesRefs = false, showExternalIdsRefs = false}) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [
+                    if (showAliasesRefs) db.showAliases,
+                    if (showExternalIdsRefs) db.showExternalIds,
+                  ],
+                  addJoins: null,
+                  getPrefetchedDataCallback: (items) async {
+                    return [
+                      if (showAliasesRefs)
+                        await $_getPrefetchedDataByColumns<
+                          MediaShow,
+                          $MediaShowsTable,
+                          ShowAliase,
+                          $ShowAliasesTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$MediaShowsTableReferences
+                              ._showAliasesRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$MediaShowsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).showAliasesRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'show_id',
+                          typedResults: items,
+                        ),
+                      if (showExternalIdsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          MediaShow,
+                          $MediaShowsTable,
+                          ShowExternalId,
+                          $ShowExternalIdsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$MediaShowsTableReferences
+                              ._showExternalIdsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$MediaShowsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).showExternalIdsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'show_id',
+                          typedResults: items,
+                        ),
+                    ];
+                  },
+                );
+              },
         ),
       );
 }
@@ -6046,9 +7050,561 @@ typedef $$MediaShowsTableProcessedTableManager =
       $$MediaShowsTableAnnotationComposer,
       $$MediaShowsTableCreateCompanionBuilder,
       $$MediaShowsTableUpdateCompanionBuilder,
-      (MediaShow, BaseReferences<_$AppDatabase, $MediaShowsTable, MediaShow>),
+      (MediaShow, $$MediaShowsTableReferences),
       MediaShow,
-      PrefetchHooks Function()
+      PrefetchHooks Function({bool showAliasesRefs, bool showExternalIdsRefs})
+    >;
+typedef $$ShowAliasesTableCreateCompanionBuilder =
+    ShowAliasesCompanion Function({
+      required String groupTitle,
+      required int showId,
+      Value<int> rowid,
+    });
+typedef $$ShowAliasesTableUpdateCompanionBuilder =
+    ShowAliasesCompanion Function({
+      Value<String> groupTitle,
+      Value<int> showId,
+      Value<int> rowid,
+    });
+
+final class $$ShowAliasesTableReferences
+    extends BaseReferences<_$AppDatabase, $ShowAliasesTable, ShowAliase> {
+  $$ShowAliasesTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static $MediaShowsTable _showIdTable(_$AppDatabase db) =>
+      db.mediaShows.createAlias('show_aliases__show_id__media_shows__id');
+
+  $$MediaShowsTableProcessedTableManager get showId {
+    final $_column = $_itemColumn<int>('show_id')!;
+
+    final manager = $$MediaShowsTableTableManager(
+      $_db,
+      $_db.mediaShows,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_showIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$ShowAliasesTableFilterComposer
+    extends Composer<_$AppDatabase, $ShowAliasesTable> {
+  $$ShowAliasesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get groupTitle => $composableBuilder(
+    column: $table.groupTitle,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$MediaShowsTableFilterComposer get showId {
+    final $$MediaShowsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.showId,
+      referencedTable: $db.mediaShows,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$MediaShowsTableFilterComposer(
+            $db: $db,
+            $table: $db.mediaShows,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$ShowAliasesTableOrderingComposer
+    extends Composer<_$AppDatabase, $ShowAliasesTable> {
+  $$ShowAliasesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get groupTitle => $composableBuilder(
+    column: $table.groupTitle,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$MediaShowsTableOrderingComposer get showId {
+    final $$MediaShowsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.showId,
+      referencedTable: $db.mediaShows,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$MediaShowsTableOrderingComposer(
+            $db: $db,
+            $table: $db.mediaShows,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$ShowAliasesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $ShowAliasesTable> {
+  $$ShowAliasesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get groupTitle => $composableBuilder(
+    column: $table.groupTitle,
+    builder: (column) => column,
+  );
+
+  $$MediaShowsTableAnnotationComposer get showId {
+    final $$MediaShowsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.showId,
+      referencedTable: $db.mediaShows,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$MediaShowsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.mediaShows,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$ShowAliasesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $ShowAliasesTable,
+          ShowAliase,
+          $$ShowAliasesTableFilterComposer,
+          $$ShowAliasesTableOrderingComposer,
+          $$ShowAliasesTableAnnotationComposer,
+          $$ShowAliasesTableCreateCompanionBuilder,
+          $$ShowAliasesTableUpdateCompanionBuilder,
+          (ShowAliase, $$ShowAliasesTableReferences),
+          ShowAliase,
+          PrefetchHooks Function({bool showId})
+        > {
+  $$ShowAliasesTableTableManager(_$AppDatabase db, $ShowAliasesTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$ShowAliasesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$ShowAliasesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$ShowAliasesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> groupTitle = const Value.absent(),
+                Value<int> showId = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ShowAliasesCompanion(
+                groupTitle: groupTitle,
+                showId: showId,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String groupTitle,
+                required int showId,
+                Value<int> rowid = const Value.absent(),
+              }) => ShowAliasesCompanion.insert(
+                groupTitle: groupTitle,
+                showId: showId,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$ShowAliasesTable, ShowAliase>(table),
+                  $$ShowAliasesTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({showId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (showId) {
+                      state =
+                          state.withJoin(
+                                currentTable: table,
+                                currentColumn: table.showId,
+                                referencedTable: $$ShowAliasesTableReferences
+                                    ._showIdTable(db),
+                                referencedColumn: $$ShowAliasesTableReferences
+                                    ._showIdTable(db)
+                                    .id,
+                              )
+                              as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$ShowAliasesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $ShowAliasesTable,
+      ShowAliase,
+      $$ShowAliasesTableFilterComposer,
+      $$ShowAliasesTableOrderingComposer,
+      $$ShowAliasesTableAnnotationComposer,
+      $$ShowAliasesTableCreateCompanionBuilder,
+      $$ShowAliasesTableUpdateCompanionBuilder,
+      (ShowAliase, $$ShowAliasesTableReferences),
+      ShowAliase,
+      PrefetchHooks Function({bool showId})
+    >;
+typedef $$ShowExternalIdsTableCreateCompanionBuilder =
+    ShowExternalIdsCompanion Function({
+      required String provider,
+      required String externalId,
+      required int showId,
+      Value<int> rowid,
+    });
+typedef $$ShowExternalIdsTableUpdateCompanionBuilder =
+    ShowExternalIdsCompanion Function({
+      Value<String> provider,
+      Value<String> externalId,
+      Value<int> showId,
+      Value<int> rowid,
+    });
+
+final class $$ShowExternalIdsTableReferences
+    extends
+        BaseReferences<_$AppDatabase, $ShowExternalIdsTable, ShowExternalId> {
+  $$ShowExternalIdsTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $MediaShowsTable _showIdTable(_$AppDatabase db) =>
+      db.mediaShows.createAlias('show_external_ids__show_id__media_shows__id');
+
+  $$MediaShowsTableProcessedTableManager get showId {
+    final $_column = $_itemColumn<int>('show_id')!;
+
+    final manager = $$MediaShowsTableTableManager(
+      $_db,
+      $_db.mediaShows,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_showIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$ShowExternalIdsTableFilterComposer
+    extends Composer<_$AppDatabase, $ShowExternalIdsTable> {
+  $$ShowExternalIdsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get provider => $composableBuilder(
+    column: $table.provider,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get externalId => $composableBuilder(
+    column: $table.externalId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$MediaShowsTableFilterComposer get showId {
+    final $$MediaShowsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.showId,
+      referencedTable: $db.mediaShows,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$MediaShowsTableFilterComposer(
+            $db: $db,
+            $table: $db.mediaShows,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$ShowExternalIdsTableOrderingComposer
+    extends Composer<_$AppDatabase, $ShowExternalIdsTable> {
+  $$ShowExternalIdsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get provider => $composableBuilder(
+    column: $table.provider,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get externalId => $composableBuilder(
+    column: $table.externalId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$MediaShowsTableOrderingComposer get showId {
+    final $$MediaShowsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.showId,
+      referencedTable: $db.mediaShows,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$MediaShowsTableOrderingComposer(
+            $db: $db,
+            $table: $db.mediaShows,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$ShowExternalIdsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $ShowExternalIdsTable> {
+  $$ShowExternalIdsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get provider =>
+      $composableBuilder(column: $table.provider, builder: (column) => column);
+
+  GeneratedColumn<String> get externalId => $composableBuilder(
+    column: $table.externalId,
+    builder: (column) => column,
+  );
+
+  $$MediaShowsTableAnnotationComposer get showId {
+    final $$MediaShowsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.showId,
+      referencedTable: $db.mediaShows,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$MediaShowsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.mediaShows,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$ShowExternalIdsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $ShowExternalIdsTable,
+          ShowExternalId,
+          $$ShowExternalIdsTableFilterComposer,
+          $$ShowExternalIdsTableOrderingComposer,
+          $$ShowExternalIdsTableAnnotationComposer,
+          $$ShowExternalIdsTableCreateCompanionBuilder,
+          $$ShowExternalIdsTableUpdateCompanionBuilder,
+          (ShowExternalId, $$ShowExternalIdsTableReferences),
+          ShowExternalId,
+          PrefetchHooks Function({bool showId})
+        > {
+  $$ShowExternalIdsTableTableManager(
+    _$AppDatabase db,
+    $ShowExternalIdsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$ShowExternalIdsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$ShowExternalIdsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$ShowExternalIdsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> provider = const Value.absent(),
+                Value<String> externalId = const Value.absent(),
+                Value<int> showId = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ShowExternalIdsCompanion(
+                provider: provider,
+                externalId: externalId,
+                showId: showId,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String provider,
+                required String externalId,
+                required int showId,
+                Value<int> rowid = const Value.absent(),
+              }) => ShowExternalIdsCompanion.insert(
+                provider: provider,
+                externalId: externalId,
+                showId: showId,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$ShowExternalIdsTable, ShowExternalId>(table),
+                  $$ShowExternalIdsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({showId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (showId) {
+                      state =
+                          state.withJoin(
+                                currentTable: table,
+                                currentColumn: table.showId,
+                                referencedTable:
+                                    $$ShowExternalIdsTableReferences
+                                        ._showIdTable(db),
+                                referencedColumn:
+                                    $$ShowExternalIdsTableReferences
+                                        ._showIdTable(db)
+                                        .id,
+                              )
+                              as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$ShowExternalIdsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $ShowExternalIdsTable,
+      ShowExternalId,
+      $$ShowExternalIdsTableFilterComposer,
+      $$ShowExternalIdsTableOrderingComposer,
+      $$ShowExternalIdsTableAnnotationComposer,
+      $$ShowExternalIdsTableCreateCompanionBuilder,
+      $$ShowExternalIdsTableUpdateCompanionBuilder,
+      (ShowExternalId, $$ShowExternalIdsTableReferences),
+      ShowExternalId,
+      PrefetchHooks Function({bool showId})
     >;
 typedef $$IndexedFoldersTableCreateCompanionBuilder =
     IndexedFoldersCompanion Function({
@@ -6475,12 +8031,14 @@ typedef $$SavedShowsTableCreateCompanionBuilder =
     SavedShowsCompanion Function({
       Value<int> id,
       required String groupTitle,
+      Value<int?> showId,
       Value<DateTime> savedAt,
     });
 typedef $$SavedShowsTableUpdateCompanionBuilder =
     SavedShowsCompanion Function({
       Value<int> id,
       Value<String> groupTitle,
+      Value<int?> showId,
       Value<DateTime> savedAt,
     });
 
@@ -6500,6 +8058,11 @@ class $$SavedShowsTableFilterComposer
 
   ColumnFilters<String> get groupTitle => $composableBuilder(
     column: $table.groupTitle,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get showId => $composableBuilder(
+    column: $table.showId,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -6528,6 +8091,11 @@ class $$SavedShowsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get showId => $composableBuilder(
+    column: $table.showId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get savedAt => $composableBuilder(
     column: $table.savedAt,
     builder: (column) => ColumnOrderings(column),
@@ -6550,6 +8118,9 @@ class $$SavedShowsTableAnnotationComposer
     column: $table.groupTitle,
     builder: (column) => column,
   );
+
+  GeneratedColumn<int> get showId =>
+      $composableBuilder(column: $table.showId, builder: (column) => column);
 
   GeneratedColumn<DateTime> get savedAt =>
       $composableBuilder(column: $table.savedAt, builder: (column) => column);
@@ -6588,20 +8159,24 @@ class $$SavedShowsTableTableManager
               ({
                 Value<int> id = const Value.absent(),
                 Value<String> groupTitle = const Value.absent(),
+                Value<int?> showId = const Value.absent(),
                 Value<DateTime> savedAt = const Value.absent(),
               }) => SavedShowsCompanion(
                 id: id,
                 groupTitle: groupTitle,
+                showId: showId,
                 savedAt: savedAt,
               ),
           createCompanionCallback:
               ({
                 Value<int> id = const Value.absent(),
                 required String groupTitle,
+                Value<int?> showId = const Value.absent(),
                 Value<DateTime> savedAt = const Value.absent(),
               }) => SavedShowsCompanion.insert(
                 id: id,
                 groupTitle: groupTitle,
+                showId: showId,
                 savedAt: savedAt,
               ),
           withReferenceMapper: (p0) => p0
@@ -6639,6 +8214,7 @@ typedef $$WatchHistoryTableCreateCompanionBuilder =
     WatchHistoryCompanion Function({
       Value<int> id,
       required String groupTitle,
+      Value<int?> showId,
       Value<int?> mediaItemId,
       Value<int?> season,
       Value<int?> episode,
@@ -6653,6 +8229,7 @@ typedef $$WatchHistoryTableUpdateCompanionBuilder =
     WatchHistoryCompanion Function({
       Value<int> id,
       Value<String> groupTitle,
+      Value<int?> showId,
       Value<int?> mediaItemId,
       Value<int?> season,
       Value<int?> episode,
@@ -6703,6 +8280,11 @@ class $$WatchHistoryTableFilterComposer
 
   ColumnFilters<String> get groupTitle => $composableBuilder(
     column: $table.groupTitle,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get showId => $composableBuilder(
+    column: $table.showId,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -6789,6 +8371,11 @@ class $$WatchHistoryTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get showId => $composableBuilder(
+    column: $table.showId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<int> get season => $composableBuilder(
     column: $table.season,
     builder: (column) => ColumnOrderings(column),
@@ -6869,6 +8456,9 @@ class $$WatchHistoryTableAnnotationComposer
     column: $table.groupTitle,
     builder: (column) => column,
   );
+
+  GeneratedColumn<int> get showId =>
+      $composableBuilder(column: $table.showId, builder: (column) => column);
 
   GeneratedColumn<int> get season =>
       $composableBuilder(column: $table.season, builder: (column) => column);
@@ -6958,6 +8548,7 @@ class $$WatchHistoryTableTableManager
               ({
                 Value<int> id = const Value.absent(),
                 Value<String> groupTitle = const Value.absent(),
+                Value<int?> showId = const Value.absent(),
                 Value<int?> mediaItemId = const Value.absent(),
                 Value<int?> season = const Value.absent(),
                 Value<int?> episode = const Value.absent(),
@@ -6970,6 +8561,7 @@ class $$WatchHistoryTableTableManager
               }) => WatchHistoryCompanion(
                 id: id,
                 groupTitle: groupTitle,
+                showId: showId,
                 mediaItemId: mediaItemId,
                 season: season,
                 episode: episode,
@@ -6984,6 +8576,7 @@ class $$WatchHistoryTableTableManager
               ({
                 Value<int> id = const Value.absent(),
                 required String groupTitle,
+                Value<int?> showId = const Value.absent(),
                 Value<int?> mediaItemId = const Value.absent(),
                 Value<int?> season = const Value.absent(),
                 Value<int?> episode = const Value.absent(),
@@ -6996,6 +8589,7 @@ class $$WatchHistoryTableTableManager
               }) => WatchHistoryCompanion.insert(
                 id: id,
                 groupTitle: groupTitle,
+                showId: showId,
                 mediaItemId: mediaItemId,
                 season: season,
                 episode: episode,
@@ -7076,6 +8670,7 @@ typedef $$WatchHistoryTableProcessedTableManager =
 typedef $$ShowEpisodesCacheTableCreateCompanionBuilder =
     ShowEpisodesCacheCompanion Function({
       required String groupTitle,
+      Value<int?> showId,
       required String episodesJson,
       Value<DateTime> cachedAt,
       Value<int> rowid,
@@ -7083,6 +8678,7 @@ typedef $$ShowEpisodesCacheTableCreateCompanionBuilder =
 typedef $$ShowEpisodesCacheTableUpdateCompanionBuilder =
     ShowEpisodesCacheCompanion Function({
       Value<String> groupTitle,
+      Value<int?> showId,
       Value<String> episodesJson,
       Value<DateTime> cachedAt,
       Value<int> rowid,
@@ -7099,6 +8695,11 @@ class $$ShowEpisodesCacheTableFilterComposer
   });
   ColumnFilters<String> get groupTitle => $composableBuilder(
     column: $table.groupTitle,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get showId => $composableBuilder(
+    column: $table.showId,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -7127,6 +8728,11 @@ class $$ShowEpisodesCacheTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get showId => $composableBuilder(
+    column: $table.showId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get episodesJson => $composableBuilder(
     column: $table.episodesJson,
     builder: (column) => ColumnOrderings(column),
@@ -7151,6 +8757,9 @@ class $$ShowEpisodesCacheTableAnnotationComposer
     column: $table.groupTitle,
     builder: (column) => column,
   );
+
+  GeneratedColumn<int> get showId =>
+      $composableBuilder(column: $table.showId, builder: (column) => column);
 
   GeneratedColumn<String> get episodesJson => $composableBuilder(
     column: $table.episodesJson,
@@ -7202,11 +8811,13 @@ class $$ShowEpisodesCacheTableTableManager
           updateCompanionCallback:
               ({
                 Value<String> groupTitle = const Value.absent(),
+                Value<int?> showId = const Value.absent(),
                 Value<String> episodesJson = const Value.absent(),
                 Value<DateTime> cachedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ShowEpisodesCacheCompanion(
                 groupTitle: groupTitle,
+                showId: showId,
                 episodesJson: episodesJson,
                 cachedAt: cachedAt,
                 rowid: rowid,
@@ -7214,11 +8825,13 @@ class $$ShowEpisodesCacheTableTableManager
           createCompanionCallback:
               ({
                 required String groupTitle,
+                Value<int?> showId = const Value.absent(),
                 required String episodesJson,
                 Value<DateTime> cachedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ShowEpisodesCacheCompanion.insert(
                 groupTitle: groupTitle,
+                showId: showId,
                 episodesJson: episodesJson,
                 cachedAt: cachedAt,
                 rowid: rowid,
@@ -7273,6 +8886,10 @@ class $AppDatabaseManager {
       $$MediaItemsTableTableManager(_db, _db.mediaItems);
   $$MediaShowsTableTableManager get mediaShows =>
       $$MediaShowsTableTableManager(_db, _db.mediaShows);
+  $$ShowAliasesTableTableManager get showAliases =>
+      $$ShowAliasesTableTableManager(_db, _db.showAliases);
+  $$ShowExternalIdsTableTableManager get showExternalIds =>
+      $$ShowExternalIdsTableTableManager(_db, _db.showExternalIds);
   $$IndexedFoldersTableTableManager get indexedFolders =>
       $$IndexedFoldersTableTableManager(_db, _db.indexedFolders);
   $$SavedShowsTableTableManager get savedShows =>

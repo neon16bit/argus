@@ -62,9 +62,7 @@ class SimklSyncService {
     if (token == null) return false;
 
     try {
-      final show = await (db.select(
-        db.mediaShows,
-      )..where((s) => s.groupTitle.equals(groupTitle))).getSingleOrNull();
+      final show = await db.getShowByGroupTitle(groupTitle);
 
       final nowIso = DateTime.now().toUtc().toIso8601String();
 
@@ -313,7 +311,10 @@ class SimklSyncService {
 
       final grouped = <String, List<WatchHistoryData>>{};
       for (final row in watchedRows) {
-        grouped.putIfAbsent(row.groupTitle, () => []).add(row);
+        final key = row.showId != null
+            ? 'show:${row.showId}'
+            : 'title:${row.groupTitle}';
+        grouped.putIfAbsent(key, () => []).add(row);
       }
 
       final showsPayload = <Map<String, dynamic>>[];
@@ -321,12 +322,10 @@ class SimklSyncService {
       final animePayload = <Map<String, dynamic>>[];
 
       for (final entry in grouped.entries) {
-        final title = entry.key;
         final rows = entry.value;
+        final title = rows.first.groupTitle;
 
-        final show = await (db.select(
-          db.mediaShows,
-        )..where((s) => s.groupTitle.equals(title))).getSingleOrNull();
+        final show = await db.getShowByGroupTitle(title);
 
         final ids = <String, dynamic>{};
         if (show?.simklId != null) ids['simkl'] = show!.simklId;

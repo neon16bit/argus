@@ -9,6 +9,7 @@ import 'media_items.dart';
 class WatchHistory extends Table {
   IntColumn get id => integer().autoIncrement()();
   TextColumn get groupTitle => text()();
+  IntColumn get showId => integer().nullable()();
   IntColumn get mediaItemId =>
       integer().nullable().references(MediaItems, #id)();
   IntColumn get season => integer().nullable()();
