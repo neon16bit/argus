@@ -1,14 +1,26 @@
 import 'dart:convert';
+import 'package:argus/data/remote/metadata/title_matcher.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+
+class AnilistFetchResult<T> {
+  final T? data;
+  final bool isNetworkError;
+
+  const AnilistFetchResult({this.data, this.isNetworkError = false});
+}
 
 class AnilistMetadata {
   final int id;
   final int? malId;
   final double? score;
   final String? format;
+  final int? year;
+  final int? episodes;
   final String? titleEnglish;
   final String? titleRomaji;
+  final String? titleNative;
+  final List<String> synonyms;
   final String? description;
   final String? coverImageUrl;
   final String? bannerImageUrl;
@@ -18,12 +30,23 @@ class AnilistMetadata {
     this.malId,
     this.score,
     this.format,
+    this.year,
+    this.episodes,
     this.titleEnglish,
     this.titleRomaji,
+    this.titleNative,
+    this.synonyms = const [],
     this.description,
     this.coverImageUrl,
     this.bannerImageUrl,
   });
+
+  List<String> get allTitles => [
+    if (titleEnglish != null && titleEnglish!.isNotEmpty) titleEnglish!,
+    if (titleRomaji != null && titleRomaji!.isNotEmpty) titleRomaji!,
+    if (titleNative != null && titleNative!.isNotEmpty) titleNative!,
+    ...synonyms.where((s) => s.trim().isNotEmpty),
+  ];
 
   factory AnilistMetadata.fromJson(Map<String, dynamic> json) {
     int? parseInt(dynamic v) {
@@ -37,6 +60,10 @@ class AnilistMetadata {
     final malId = parseInt(json['idMal']);
     final scoreNum = (json['averageScore'] ?? json['meanScore']) as num?;
     final score = scoreNum != null ? (scoreNum / 10.0) : null;
+    final episodes = parseInt(json['episodes']);
+
+    final startDate = json['startDate'] as Map<String, dynamic>?;
+    final year = parseInt(startDate?['year']) ?? parseInt(json['seasonYear']);
 
     final rawFormat = (json['format'] as String?)?.toUpperCase();
     String? format;
@@ -66,6 +93,17 @@ class AnilistMetadata {
     final titleObj = json['title'] as Map<String, dynamic>? ?? {};
     final titleEnglish = titleObj['english'] as String?;
     final titleRomaji = titleObj['romaji'] as String?;
+    final titleNative = titleObj['native'] as String?;
+
+    final rawSynonyms = json['synonyms'];
+    final synonyms = <String>[];
+    if (rawSynonyms is List) {
+      for (final s in rawSynonyms) {
+        final str = s?.toString().trim();
+        if (str != null && str.isNotEmpty) synonyms.add(str);
+      }
+    }
+
     final rawDesc = json['description'] as String?;
     String? description = rawDesc?.replaceAll(RegExp(r'<[^>]*>'), '').trim();
     if (description != null) {
@@ -89,8 +127,12 @@ class AnilistMetadata {
       malId: malId,
       score: score,
       format: format,
+      year: year,
+      episodes: episodes,
       titleEnglish: titleEnglish,
       titleRomaji: titleRomaji,
+      titleNative: titleNative,
+      synonyms: synonyms,
       description: description,
       coverImageUrl: coverImageUrl,
       bannerImageUrl: bannerImageUrl,
@@ -100,143 +142,247 @@ class AnilistMetadata {
 
 class AnilistProvider {
   static const _endpoint = 'https://graphql.anilist.co';
-  static const _timeout = Duration(seconds: 5);
+  static const _timeout = Duration(seconds: 6);
 
-  static const _queryWithYear = r'''
-query ($search: String, $year: Int) {
-  Media(search: $search, seasonYear: $year, type: ANIME, sort: [POPULARITY_DESC]) {
+  final http.Client? _client;
+
+  AnilistProvider({this._client});
+
+  static const _mediaFields = r'''
     id
     idMal
     averageScore
+    meanScore
     format
+    episodes
+    seasonYear
+    startDate {
+      year
+    }
     description
+    synonyms
     title {
       romaji
       english
+      native
     }
     coverImage {
       extraLarge
       large
     }
     bannerImage
+  ''';
+
+  static const _searchWithYearQuery =
+      '''
+query (\$search: String, \$year: Int) {
+  Page(page: 1, perPage: 10) {
+    media(search: \$search, seasonYear: \$year, type: ANIME, sort: [SEARCH_MATCH, POPULARITY_DESC]) {
+      $_mediaFields
+    }
   }
 }
 ''';
 
-  static const _queryWithoutYear = r'''
-query ($search: String) {
-  Media(search: $search, type: ANIME, sort: [POPULARITY_DESC]) {
-    id
-    idMal
-    averageScore
-    format
-    description
-    title {
-      romaji
-      english
+  static const _searchWithoutYearQuery =
+      '''
+query (\$search: String) {
+  Page(page: 1, perPage: 10) {
+    media(search: \$search, type: ANIME, sort: [SEARCH_MATCH, POPULARITY_DESC]) {
+      $_mediaFields
     }
-    coverImage {
-      extraLarge
-      large
-    }
-    bannerImage
   }
 }
 ''';
 
-  static const _queryById = r'''
-query ($id: Int) {
-  Media(id: $id, type: ANIME) {
-    id
-    idMal
-    averageScore
-    format
-    description
-    title {
-      romaji
-      english
-    }
-    coverImage {
-      extraLarge
-      large
-    }
-    bannerImage
+  static const _queryById =
+      '''
+query (\$id: Int) {
+  Media(id: \$id, type: ANIME) {
+    $_mediaFields
   }
 }
 ''';
 
-  static const _queryByMalId = r'''
-query ($idMal: Int) {
-  Media(idMal: $idMal, type: ANIME) {
-    id
-    idMal
-    averageScore
-    format
-    description
-    title {
-      romaji
-      english
-    }
-    coverImage {
-      extraLarge
-      large
-    }
-    bannerImage
+  static const _queryByMalId =
+      '''
+query (\$idMal: Int) {
+  Media(idMal: \$idMal, type: ANIME) {
+    $_mediaFields
   }
 }
 ''';
+
+  static AnilistMetadata? pickBestMatch(
+    List<AnilistMetadata> candidates, {
+    required Set<String> targetTitles,
+    int? year,
+  }) {
+    AnilistMetadata? best;
+    int bestScore = TitleMatcher.kMinMatchScore - 1;
+
+    for (final candidate in candidates) {
+      final score = TitleMatcher.scoreCandidate(
+        candidateTitles: candidate.allTitles,
+        candidateYear: candidate.year,
+        targetTitles: targetTitles,
+        targetYear: year,
+      );
+      if (score >= TitleMatcher.kMinMatchScore && score > bestScore) {
+        bestScore = score;
+        best = candidate;
+      }
+    }
+    return best;
+  }
 
   Future<AnilistMetadata?> fetchAnimeById(int id) async {
-    return _executeGraphQL(_queryById, {'id': id});
+    return (await fetchAnimeByIdWithStatus(id)).data;
+  }
+
+  Future<AnilistFetchResult<AnilistMetadata>> fetchAnimeByIdWithStatus(
+    int id,
+  ) async {
+    return _executeSingleGraphQL(_queryById, {'id': id});
   }
 
   Future<AnilistMetadata?> fetchAnimeByMalId(int malId) async {
-    return _executeGraphQL(_queryByMalId, {'idMal': malId});
+    return (await fetchAnimeByMalIdWithStatus(malId)).data;
   }
 
-  Future<AnilistMetadata?> searchAnime(String title, {int? year}) async {
+  Future<AnilistFetchResult<AnilistMetadata>> fetchAnimeByMalIdWithStatus(
+    int malId,
+  ) async {
+    return _executeSingleGraphQL(_queryByMalId, {'idMal': malId});
+  }
+
+  Future<AnilistFetchResult<List<AnilistMetadata>>> searchAnimeCandidates(
+    String title, {
+    int? year,
+  }) async {
     final cleanTitle = title.trim();
-    if (cleanTitle.isEmpty) return null;
+    if (cleanTitle.isEmpty) return const AnilistFetchResult(data: []);
 
     if (year != null) {
-      final res = await _executeGraphQL(_queryWithYear, {
+      return _executePageGraphQL(_searchWithYearQuery, {
         'search': cleanTitle,
         'year': year,
       });
-      if (res != null) return res;
     }
 
-    return _executeGraphQL(_queryWithoutYear, {'search': cleanTitle});
+    return _executePageGraphQL(_searchWithoutYearQuery, {'search': cleanTitle});
   }
 
-  Future<AnilistMetadata?> _executeGraphQL(
+  Future<AnilistFetchResult<AnilistMetadata>> searchAnimeWithStatus(
+    String title, {
+    int? year,
+  }) async {
+    final cleanTitle = title.trim();
+    if (cleanTitle.isEmpty) return const AnilistFetchResult();
+
+    final targetTitles = {cleanTitle.toLowerCase()};
+    bool hadNetworkError = false;
+
+    if (year != null) {
+      final yearRes = await searchAnimeCandidates(cleanTitle, year: year);
+      hadNetworkError |= yearRes.isNetworkError;
+      final best = pickBestMatch(
+        yearRes.data ?? const [],
+        targetTitles: targetTitles,
+        year: year,
+      );
+      if (best != null) {
+        return AnilistFetchResult(data: best, isNetworkError: hadNetworkError);
+      }
+    }
+
+    final res = await searchAnimeCandidates(cleanTitle);
+    hadNetworkError |= res.isNetworkError;
+    final best = pickBestMatch(
+      res.data ?? const [],
+      targetTitles: targetTitles,
+      year: year,
+    );
+
+    return AnilistFetchResult(data: best, isNetworkError: hadNetworkError);
+  }
+
+  Future<AnilistMetadata?> searchAnime(String title, {int? year}) async {
+    return (await searchAnimeWithStatus(title, year: year)).data;
+  }
+
+  Future<http.Response> _post(Map<String, dynamic> body) {
+    final uri = Uri.parse(_endpoint);
+    final headers = {
+      'Content-Type': 'application/json',
+      'Accept': 'application/json',
+    };
+    final encoded = jsonEncode(body);
+    final client = _client;
+    if (client != null) {
+      return client
+          .post(uri, headers: headers, body: encoded)
+          .timeout(_timeout);
+    }
+    return http.post(uri, headers: headers, body: encoded).timeout(_timeout);
+  }
+
+  Future<AnilistFetchResult<AnilistMetadata>> _executeSingleGraphQL(
     String query,
     Map<String, dynamic> variables,
   ) async {
     try {
-      final response = await http
-          .post(
-            Uri.parse(_endpoint),
-            headers: {
-              'Content-Type': 'application/json',
-              'Accept': 'application/json',
-            },
-            body: jsonEncode({'query': query, 'variables': variables}),
-          )
-          .timeout(_timeout);
-
-      if (response.statusCode != 200) return null;
+      final response = await _post({'query': query, 'variables': variables});
+      if (response.statusCode == 404) return const AnilistFetchResult();
+      if (response.statusCode >= 500 || response.statusCode == 429) {
+        return const AnilistFetchResult(isNetworkError: true);
+      }
+      if (response.statusCode != 200) return const AnilistFetchResult();
 
       final json = jsonDecode(response.body);
-      if (json is! Map<String, dynamic>) return null;
+      if (json is! Map<String, dynamic>) return const AnilistFetchResult();
 
       final data = json['data'] as Map<String, dynamic>?;
       final media = data?['Media'] as Map<String, dynamic>?;
-      if (media == null) return null;
-      return AnilistMetadata.fromJson(media);
+      if (media == null) return const AnilistFetchResult();
+      return AnilistFetchResult(data: AnilistMetadata.fromJson(media));
     } catch (e) {
       debugPrint('[AniList] Error querying "$variables": $e');
-      return null;
+      return const AnilistFetchResult(isNetworkError: true);
+    }
+  }
+
+  Future<AnilistFetchResult<List<AnilistMetadata>>> _executePageGraphQL(
+    String query,
+    Map<String, dynamic> variables,
+  ) async {
+    try {
+      final response = await _post({'query': query, 'variables': variables});
+      if (response.statusCode >= 500 || response.statusCode == 429) {
+        return const AnilistFetchResult(data: [], isNetworkError: true);
+      }
+      if (response.statusCode != 200) {
+        return const AnilistFetchResult(data: []);
+      }
+
+      final json = jsonDecode(response.body);
+      if (json is! Map<String, dynamic>) {
+        return const AnilistFetchResult(data: []);
+      }
+
+      final data = json['data'] as Map<String, dynamic>?;
+      final page = data?['Page'] as Map<String, dynamic>?;
+      final rawList = page?['media'];
+      if (rawList is! List) return const AnilistFetchResult(data: []);
+
+      final list = rawList
+          .whereType<Map<String, dynamic>>()
+          .map(AnilistMetadata.fromJson)
+          .toList();
+      return AnilistFetchResult(data: list);
+    } catch (e) {
+      debugPrint('[AniList] Error searching "$variables": $e');
+      return const AnilistFetchResult(data: [], isNetworkError: true);
     }
   }
 }

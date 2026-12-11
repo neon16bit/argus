@@ -56,6 +56,8 @@ const String kSimklImageBase = 'https://wsrv.nl/?url=https://simkl.in';
 const String kTvdbBaseUrl = 'https://api4.thetvdb.com/v4';
 const String kTvdbImageBase = 'https://artworks.thetvdb.com';
 
+const String kCinemetaBaseUrl = 'https://v3-cinemeta.strem.io';
+
 const double kCompactBreakpoint = 500.0;
 const double kMediumBreakpoint = 600.0;
 const double kDesktopBreakpoint = 720.0;
