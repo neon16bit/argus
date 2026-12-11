@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -151,6 +152,7 @@ class _TvdbKeyDialogState extends ConsumerState<TvdbKeyDialog> {
     }
 
     await ref.read(settingsProvider.notifier).setTvdbApiKey(key);
+    unawaited(ref.read(metadataBackfillProvider.notifier).runBackfill());
     if (mounted) {
       Navigator.of(context).pop();
       ScaffoldMessenger.of(

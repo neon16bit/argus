@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cached_network_image/cached_network_image.dart';
@@ -9,6 +10,7 @@ class SimklSyncSection extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final simklAuth = ref.watch(simklAuthProvider);
+    final settings = ref.watch(settingsProvider);
     final simklService = ref.read(simklAuthProvider.notifier);
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
@@ -82,14 +84,23 @@ class SimklSyncSection extends ConsumerWidget {
                       ? null
                       : () async {
                           final success = await simklService.login();
-                          if (success && context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  'Connected to Simkl as ${ref.read(simklAuthProvider).user?.name ?? "User"}',
+                          if (success) {
+                            if (ref.read(settingsProvider).useSimklMetadata) {
+                              unawaited(
+                                ref
+                                    .read(metadataBackfillProvider.notifier)
+                                    .runBackfill(),
+                              );
+                            }
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    'Connected to Simkl as ${ref.read(simklAuthProvider).user?.name ?? "User"}',
+                                  ),
                                 ),
-                              ),
-                            );
+                              );
+                            }
                           }
                         },
                   icon: simklAuth.isConnecting
@@ -224,6 +235,22 @@ class SimklSyncSection extends ConsumerWidget {
           ),
           value: simklAuth.autoSync,
           onChanged: (v) => simklService.setAutoSync(v),
+        ),
+        SwitchListTile(
+          secondary: const Icon(Icons.auto_awesome_outlined),
+          title: const Text('Use Simkl for metadata'),
+          subtitle: const Text(
+            'Fetch show details and ratings from Simkl instead of keyless providers (slower due to API rate limits)',
+          ),
+          value: settings.useSimklMetadata,
+          onChanged: (v) async {
+            await ref.read(settingsProvider.notifier).setUseSimklMetadata(v);
+            if (v) {
+              unawaited(
+                ref.read(metadataBackfillProvider.notifier).runBackfill(),
+              );
+            }
+          },
         ),
         ListTile(
           leading: const Icon(Icons.sync_rounded),
