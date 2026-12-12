@@ -55,10 +55,6 @@ class FolderEntry {
 class DirectoryScraper {
   static const int _initialDepth = 0;
 
-  static final _seasonFolderPattern = RegExp(
-    r'\b(?:Season\s*|S)(\d{1,2})\b',
-    caseSensitive: false,
-  );
   static final _episodeNumberPattern = RegExp(r'\b(\d{1,4})\b');
   static final _specialFolderPattern = RegExp(
     r'^(specials?|movies?|extras?|ovas?|nc|op-?ed|op|ed|s00?)$',
@@ -384,34 +380,32 @@ class DirectoryScraper {
                     .toList();
                 if (segments.length >= 2) {
                   final parent = segments[segments.length - 2];
-                  if (isSeasonFolder(parent)) {
-                    final match = _seasonFolderPattern.firstMatch(parent);
-                    if (match != null) {
-                      season = int.tryParse(match.group(1)!);
-                      if (episode == null) {
-                        String tempTitle = title;
-                        final groupTitleLower = group.title.toLowerCase();
-                        final titleLower = tempTitle.toLowerCase();
+                  final folderSeason = extractSeasonFromFolder(parent);
+                  if (folderSeason != null) {
+                    season = folderSeason;
+                    if (episode == null) {
+                      String tempTitle = title;
+                      final groupTitleLower = group.title.toLowerCase();
+                      final titleLower = tempTitle.toLowerCase();
 
-                        if (groupTitleLower.isNotEmpty &&
-                            titleLower.startsWith(groupTitleLower)) {
-                          tempTitle = tempTitle
-                              .substring(groupTitleLower.length)
-                              .trim();
-                        }
+                      if (groupTitleLower.isNotEmpty &&
+                          titleLower.startsWith(groupTitleLower)) {
+                        tempTitle = tempTitle
+                            .substring(groupTitleLower.length)
+                            .trim();
+                      }
 
-                        final epMatch = _episodeNumberPattern.firstMatch(
-                          tempTitle,
-                        );
-                        if (epMatch != null) {
-                          episode = int.tryParse(epMatch.group(1)!);
-                          title = tempTitle
-                              .replaceFirst(epMatch.group(0)!, ' ')
-                              .trim();
-                          title = '${group.title} $title'
-                              .replaceAll(RegExp(r'\s{2,}'), ' ')
-                              .trim();
-                        }
+                      final epMatch = _episodeNumberPattern.firstMatch(
+                        tempTitle,
+                      );
+                      if (epMatch != null) {
+                        episode = int.tryParse(epMatch.group(1)!);
+                        title = tempTitle
+                            .replaceFirst(epMatch.group(0)!, ' ')
+                            .trim();
+                        title = '${group.title} $title'
+                            .replaceAll(RegExp(r'\s{2,}'), ' ')
+                            .trim();
                       }
                     }
                   } else {

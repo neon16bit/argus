@@ -124,13 +124,20 @@ String extractShowFolder(Uri baseUri, Uri fileUri) {
   return segments[segments.length - 2];
 }
 
+final _seasonFolderStartPattern = RegExp(
+  r'^(?:Season|S)[\s._-]*(\d{1,2})(?![a-zA-Z0-9])',
+  caseSensitive: false,
+);
+
 // loose match for season folders
-// matches: "Season 1", "S01", "S1 1080p", "Season 2 BluRay", etc
-bool isSeasonFolder(String name) {
-  return RegExp(
-    r'^(Season\s*\d+|S\d{1,2})\b',
-    caseSensitive: false,
-  ).hasMatch(name);
+// matches: "Season 1", "Season-01", "Season_02", "S01", "S-01", "S1 1080p", "Season 2 BluRay", etc
+bool isSeasonFolder(String name) =>
+    _seasonFolderStartPattern.hasMatch(name.trim());
+
+int? extractSeasonFromFolder(String name) {
+  final match = _seasonFolderStartPattern.firstMatch(name.trim());
+  if (match == null) return null;
+  return int.tryParse(match.group(1)!);
 }
 
 // Decodes a full URI string

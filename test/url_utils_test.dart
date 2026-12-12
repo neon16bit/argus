@@ -148,5 +148,41 @@ void main() {
       final file = Uri.parse('http://example.com/file.mkv');
       expect(extractShowFolder(base, file), 'file.mkv');
     });
+
+    test('climbs hyphenated, underscored, and dotted season folders', () {
+      final base = Uri.parse('http://example.com/Series/');
+      for (final folder in [
+        'Season-01',
+        'Season-02',
+        'Season_03_1080p',
+        'Season.04',
+        'S-01',
+        'S01',
+      ]) {
+        final file = Uri.parse(
+          'http://example.com/Series/One-Punch Man/$folder/Episode.mkv',
+        );
+        expect(extractShowFolder(base, file), 'One-Punch Man');
+      }
+    });
+  });
+
+  group('isSeasonFolder and extractSeasonFromFolder', () {
+    test('parses delimited season folders and rejects non-season folders', () {
+      expect(isSeasonFolder('Season-01'), isTrue);
+      expect(extractSeasonFromFolder('Season-01'), 1);
+      expect(extractSeasonFromFolder('Season-02'), 2);
+      expect(extractSeasonFromFolder('Season_03_1080p'), 3);
+      expect(extractSeasonFromFolder('Season.04'), 4);
+      expect(extractSeasonFromFolder('S-01'), 1);
+      expect(extractSeasonFromFolder('S01'), 1);
+
+      expect(isSeasonFolder('S01E02'), isFalse);
+      expect(extractSeasonFromFolder('S01E02'), isNull);
+      expect(isSeasonFolder('Spider-Man'), isFalse);
+      expect(extractSeasonFromFolder('Spider-Man'), isNull);
+      expect(isSeasonFolder('Specials'), isFalse);
+      expect(extractSeasonFromFolder('Specials'), isNull);
+    });
   });
 }
