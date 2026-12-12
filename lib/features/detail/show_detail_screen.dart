@@ -5,9 +5,11 @@ import 'package:argus/core/constants.dart';
 import 'package:argus/core/providers/providers.dart';
 import 'package:argus/core/utils/audio_tag_helper.dart';
 import 'package:argus/core/utils/episode_fixer.dart';
+import 'package:argus/core/utils/name_cleaner.dart';
 import 'package:argus/core/utils/url_utils.dart';
 import 'package:drift/drift.dart' hide Column;
 import 'package:argus/data/database/app_database.dart';
+import 'package:argus/features/detail/widgets/fix_match_dialog.dart';
 import 'package:argus/features/detail/widgets/metadata_card.dart';
 import 'package:argus/features/detail/widgets/file_card.dart';
 import 'package:argus/features/detail/widgets/source_filter.dart';
@@ -91,13 +93,37 @@ class _ShowDetailScreenState extends ConsumerState<ShowDetailScreen> {
     String displayTitle,
   ) async {
     final db = ref.read(databaseProvider);
-    await db.clearShowCache(groupTitle);
-    ref.invalidate(metadataProvider(groupTitle));
-    ref.invalidate(episodeNamesProvider(groupTitle));
+    final detachedTitles = await db.detachAndClearShow(groupTitle);
+    for (final title in {groupTitle, ...detachedTitles}) {
+      ref.invalidate(metadataProvider(title));
+      ref.invalidate(episodeNamesProvider(title));
+    }
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Refreshing metadata for $displayTitle...'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
+  }
+
+  Future<void> _fixMatch(
+    BuildContext context,
+    String groupTitle,
+    bool isMovie,
+  ) async {
+    final initialQuery = NameCleaner.cleanFolderName(groupTitle).title;
+    final updated = await showFixMatchDialog(
+      context,
+      groupTitle: groupTitle,
+      initialQuery: initialQuery,
+      isMovie: isMovie,
+    );
+    if (updated == true && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Match updated'),
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -465,6 +491,14 @@ class _ShowDetailScreenState extends ConsumerState<ShowDetailScreen> {
                         activeGroupTitle,
                         activeDisplayTitle,
                       );
+                    } else if (value == 'fix_match') {
+                      final isMov =
+                          metadata?.mediaType == 'movie' ||
+                          (items.isNotEmpty &&
+                              !items.any(
+                                (i) => i.season != null || i.episode != null,
+                              ));
+                      _fixMatch(context, activeGroupTitle, isMov);
                     } else if (value == 'fix_episodes') {
                       _fixEpisodeNumbers(context, activeGroupTitle);
                     } else if (value.startsWith('copy_folder_url:')) {
@@ -497,6 +531,16 @@ class _ShowDetailScreenState extends ConsumerState<ShowDetailScreen> {
                           Icon(Icons.refresh_rounded, size: 20),
                           SizedBox(width: 8),
                           Text('Refresh Metadata'),
+                        ],
+                      ),
+                    ),
+                    const PopupMenuItem(
+                      value: 'fix_match',
+                      child: Row(
+                        children: [
+                          Icon(Icons.manage_search_rounded, size: 20),
+                          SizedBox(width: 8),
+                          Text('Fix Match'),
                         ],
                       ),
                     ),
