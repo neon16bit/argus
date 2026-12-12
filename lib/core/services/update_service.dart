@@ -267,7 +267,7 @@ Future<void> checkAppUpdateOnLaunchIfNeeded(
     if (!context.mounted) return;
 
     final packageInfo = ref.read(packageInfoProvider);
-    final isFdroid = ref.read(settingsProvider).isFdroidBuild;
+    final isFdroid = isInstalledFromFdroid(packageInfo);
     final currentCode = int.tryParse(packageInfo.buildNumber) ?? 0;
 
     final update = await UpdateService.checkForUpdate(

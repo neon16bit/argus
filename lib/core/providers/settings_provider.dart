@@ -1,6 +1,7 @@
 import 'package:argus/core/constants.dart';
 import 'package:argus/core/providers/database_providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 const _kScrapeDelayMs = 'scrape_delay_ms';
 const _kThemeFlavor = 'theme_flavor';
@@ -10,9 +11,18 @@ const _kUseExternalPlayer = 'use_external_player';
 const _kTvdbApiKey = 'tvdb_api_key';
 const _kUseSimklMetadata = 'use_simkl_metadata';
 
-const bool kIsFdroidBuild =
-    bool.fromEnvironment('IS_FDROID_BUILD') ||
-    String.fromEnvironment('TVDB_API_KEY') == '';
+const Set<String> _kFdroidInstallerPackages = {
+  'org.fdroid.fdroid',
+  'org.fdroid.basic',
+  'org.fdroid.fdroid.privileged',
+  'com.looker.droidify',
+  'com.machiav3lli.fdroid',
+};
+
+bool isInstalledFromFdroid(PackageInfo packageInfo) {
+  final store = packageInfo.installerStore?.trim().toLowerCase();
+  return store != null && _kFdroidInstallerPackages.contains(store);
+}
 
 class AppSettings {
   final Duration scrapeDelay;
@@ -34,7 +44,6 @@ class AppSettings {
   });
 
   bool get hasCustomTvdbKey => tvdbApiKey.trim().isNotEmpty;
-  bool get isFdroidBuild => kIsFdroidBuild;
 
   AppSettings copyWith({
     Duration? scrapeDelay,

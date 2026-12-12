@@ -461,7 +461,7 @@ class _CheckForUpdatesTileState extends ConsumerState<_CheckForUpdatesTile> {
 
     try {
       final packageInfo = ref.read(packageInfoProvider);
-      final isFdroid = ref.read(settingsProvider).isFdroidBuild;
+      final isFdroid = isInstalledFromFdroid(packageInfo);
       final currentCode = int.tryParse(packageInfo.buildNumber) ?? 0;
 
       final update = await UpdateService.checkForUpdate(
@@ -510,7 +510,7 @@ class _CheckForUpdatesTileState extends ConsumerState<_CheckForUpdatesTile> {
   @override
   Widget build(BuildContext context) {
     final packageInfo = ref.watch(packageInfoProvider);
-    final isFdroid = ref.watch(settingsProvider).isFdroidBuild;
+    final isFdroid = isInstalledFromFdroid(packageInfo);
 
     return ListTile(
       leading: const Icon(Icons.system_update_rounded),
