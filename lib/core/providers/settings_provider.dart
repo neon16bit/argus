@@ -8,8 +8,6 @@ const _kAccentColor = 'accent_color';
 const _kPureBlack = 'pure_black';
 const _kUseExternalPlayer = 'use_external_player';
 const _kTvdbApiKey = 'tvdb_api_key';
-const _kEnableCinemeta = 'enable_cinemeta';
-const _kEnableAnilist = 'enable_anilist';
 const _kUseSimklMetadata = 'use_simkl_metadata';
 
 const bool kIsFdroidBuild =
@@ -23,8 +21,6 @@ class AppSettings {
   final bool pureBlack;
   final bool useExternalPlayer;
   final String tvdbApiKey;
-  final bool enableCinemeta;
-  final bool enableAnilist;
   final bool useSimklMetadata;
 
   const AppSettings({
@@ -34,8 +30,6 @@ class AppSettings {
     this.pureBlack = false,
     this.useExternalPlayer = false,
     this.tvdbApiKey = '',
-    this.enableCinemeta = true,
-    this.enableAnilist = true,
     this.useSimklMetadata = false,
   });
 
@@ -49,8 +43,6 @@ class AppSettings {
     bool? pureBlack,
     bool? useExternalPlayer,
     String? tvdbApiKey,
-    bool? enableCinemeta,
-    bool? enableAnilist,
     bool? useSimklMetadata,
   }) {
     return AppSettings(
@@ -60,8 +52,6 @@ class AppSettings {
       pureBlack: pureBlack ?? this.pureBlack,
       useExternalPlayer: useExternalPlayer ?? this.useExternalPlayer,
       tvdbApiKey: tvdbApiKey ?? this.tvdbApiKey,
-      enableCinemeta: enableCinemeta ?? this.enableCinemeta,
-      enableAnilist: enableAnilist ?? this.enableAnilist,
       useSimklMetadata: useSimklMetadata ?? this.useSimklMetadata,
     );
   }
@@ -82,8 +72,6 @@ class SettingsNotifier extends Notifier<AppSettings> {
       pureBlack: prefs.getBool(_kPureBlack) ?? false,
       useExternalPlayer: prefs.getBool(_kUseExternalPlayer) ?? false,
       tvdbApiKey: prefs.getString(_kTvdbApiKey) ?? '',
-      enableCinemeta: prefs.getBool(_kEnableCinemeta) ?? true,
-      enableAnilist: prefs.getBool(_kEnableAnilist) ?? true,
       useSimklMetadata: prefs.getBool(_kUseSimklMetadata) ?? false,
     );
   }
@@ -135,18 +123,6 @@ class SettingsNotifier extends Notifier<AppSettings> {
     final prefs = ref.read(sharedPreferencesProvider);
     await prefs.remove(_kTvdbApiKey);
     state = state.copyWith(tvdbApiKey: '');
-  }
-
-  Future<void> setEnableCinemeta(bool value) async {
-    final prefs = ref.read(sharedPreferencesProvider);
-    await prefs.setBool(_kEnableCinemeta, value);
-    state = state.copyWith(enableCinemeta: value);
-  }
-
-  Future<void> setEnableAnilist(bool value) async {
-    final prefs = ref.read(sharedPreferencesProvider);
-    await prefs.setBool(_kEnableAnilist, value);
-    state = state.copyWith(enableAnilist: value);
   }
 
   Future<void> setUseSimklMetadata(bool value) async {

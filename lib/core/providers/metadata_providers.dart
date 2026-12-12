@@ -216,8 +216,8 @@ Set<String> _activeProviders(
   TvdbProvider tvdb,
 ) {
   return {
-    if (settings.enableCinemeta) 'cinemeta',
-    if (settings.enableAnilist) 'anilist',
+    'cinemeta',
+    'anilist',
     if (tvdb.isConfigured) 'tvdb',
     if (simklAuth.isAuthenticated && settings.useSimklMetadata) 'simkl',
   };
@@ -407,7 +407,7 @@ Future<ShowMetadata?> resolveShowMetadata(Ref ref, String groupTitle) async {
       cleanAttempted.add('tvdb');
     }
 
-    if (simklResult == null && settings.enableCinemeta) {
+    if (simklResult == null) {
       final res = (cached?.imdbId != null && cached!.imdbId!.isNotEmpty)
           ? await cinemeta.fetchMeta(cached.imdbId!, isMovie: effectiveIsMovie)
           : await cinemeta.searchBestMatch(
@@ -423,65 +423,58 @@ Future<ShowMetadata?> resolveShowMetadata(Ref ref, String groupTitle) async {
       cinemetaMeta = res.data;
     }
 
-    if (settings.enableAnilist) {
-      final knownAnilistId = simklResult?.anilistId ?? cached?.anilistId;
-      final knownMalId = simklResult?.malId ?? cached?.malId;
-      final isAnimeHint =
-          simklResult?.mediaType == 'anime' ||
-          cached?.mediaType == 'anime' ||
-          TitleMatcher.looksLikeAnimeCue(
-            groupTitle: groupTitle,
-            sampleFilenames: sampleFilenames,
-          ) ||
-          (cinemetaMeta != null &&
-              CinemetaProvider.isLikelyAnime(cinemetaMeta));
+    final knownAnilistId = simklResult?.anilistId ?? cached?.anilistId;
+    final knownMalId = simklResult?.malId ?? cached?.malId;
+    final isAnimeHint =
+        simklResult?.mediaType == 'anime' ||
+        cached?.mediaType == 'anime' ||
+        TitleMatcher.looksLikeAnimeCue(
+          groupTitle: groupTitle,
+          sampleFilenames: sampleFilenames,
+        ) ||
+        (cinemetaMeta != null && CinemetaProvider.isLikelyAnime(cinemetaMeta));
 
-      AnilistFetchResult<AnilistMetadata>? aniRes;
-      if (knownAnilistId != null) {
-        aniRes = await anilist.fetchAnimeByIdWithStatus(knownAnilistId);
-      } else if (knownMalId != null) {
-        aniRes = await anilist.fetchAnimeByMalIdWithStatus(knownMalId);
-      } else if (simklResult == null &&
-          (isAnimeHint || (cinemetaMeta == null && tvdbSeries == null))) {
-        aniRes = await anilist.searchAnimeWithStatus(
-          clean.title,
-          year: effectiveYear,
-        );
-      }
-
-      if (aniRes != null) {
-        if (aniRes.isNetworkError) {
-          hadNetworkError = true;
-        } else {
-          cleanAttempted.add('anilist');
-        }
-        anilistMeta = aniRes.data;
-      }
+    AnilistFetchResult<AnilistMetadata>? aniRes;
+    if (knownAnilistId != null) {
+      aniRes = await anilist.fetchAnimeByIdWithStatus(knownAnilistId);
+    } else if (knownMalId != null) {
+      aniRes = await anilist.fetchAnimeByMalIdWithStatus(knownMalId);
+    } else if (simklResult == null &&
+        (isAnimeHint || (cinemetaMeta == null && tvdbSeries == null))) {
+      aniRes = await anilist.searchAnimeWithStatus(
+        clean.title,
+        year: effectiveYear,
+      );
     }
-  } else {
-    if (settings.enableCinemeta) {
-      CinemetaFetchResult<CinemetaMeta> res;
-      if (cached?.imdbId != null && cached!.imdbId!.isNotEmpty) {
-        res = await cinemeta.fetchMeta(cached.imdbId!, isMovie: isMovie);
-        if (res.data == null &&
-            !res.isNetworkError &&
-            cached.mediaType == null) {
-          res = await cinemeta.fetchMeta(cached.imdbId!, isMovie: !isMovie);
-        }
-      } else {
-        res = await cinemeta.searchBestMatch(
-          clean.title,
-          isMovie: isMovie,
-          year: year,
-        );
-      }
-      if (res.isNetworkError) {
+
+    if (aniRes != null) {
+      if (aniRes.isNetworkError) {
         hadNetworkError = true;
       } else {
-        cleanAttempted.add('cinemeta');
+        cleanAttempted.add('anilist');
       }
-      cinemetaMeta = res.data;
+      anilistMeta = aniRes.data;
     }
+  } else {
+    CinemetaFetchResult<CinemetaMeta> res;
+    if (cached?.imdbId != null && cached!.imdbId!.isNotEmpty) {
+      res = await cinemeta.fetchMeta(cached.imdbId!, isMovie: isMovie);
+      if (res.data == null && !res.isNetworkError && cached.mediaType == null) {
+        res = await cinemeta.fetchMeta(cached.imdbId!, isMovie: !isMovie);
+      }
+    } else {
+      res = await cinemeta.searchBestMatch(
+        clean.title,
+        isMovie: isMovie,
+        year: year,
+      );
+    }
+    if (res.isNetworkError) {
+      hadNetworkError = true;
+    } else {
+      cleanAttempted.add('cinemeta');
+    }
+    cinemetaMeta = res.data;
 
     if (tvdb.isConfigured) {
       final searchTitles = <String>{
@@ -503,87 +496,85 @@ Future<ShowMetadata?> resolveShowMetadata(Ref ref, String groupTitle) async {
       cleanAttempted.add('tvdb');
     }
 
-    if (settings.enableAnilist) {
-      final isConfirmedAnime =
-          cached?.anilistId != null ||
-          cached?.malId != null ||
-          cached?.mediaType == 'anime' ||
-          cached?.animeType != null ||
-          (tvdbSeries != null &&
-              (tvdbSeries.primaryLanguage == 'jpn' ||
-                  tvdbSeries.genres.any(
-                    (g) => g.toLowerCase().contains('anime'),
-                  ))) ||
-          (cinemetaMeta != null &&
-              CinemetaProvider.isLikelyAnime(cinemetaMeta)) ||
-          TitleMatcher.looksLikeAnimeCue(
-            groupTitle: groupTitle,
-            sampleFilenames: sampleFilenames,
+    final isConfirmedAnime =
+        cached?.anilistId != null ||
+        cached?.malId != null ||
+        cached?.mediaType == 'anime' ||
+        cached?.animeType != null ||
+        (tvdbSeries != null &&
+            (tvdbSeries.primaryLanguage == 'jpn' ||
+                tvdbSeries.genres.any(
+                  (g) => g.toLowerCase().contains('anime'),
+                ))) ||
+        (cinemetaMeta != null &&
+            CinemetaProvider.isLikelyAnime(cinemetaMeta)) ||
+        TitleMatcher.looksLikeAnimeCue(
+          groupTitle: groupTitle,
+          sampleFilenames: sampleFilenames,
+        );
+    final primaryMissed = cinemetaMeta == null && tvdbSeries == null;
+
+    if (isConfirmedAnime || primaryMissed) {
+      AnilistFetchResult<AnilistMetadata> aniRes;
+      if (cached?.anilistId != null) {
+        aniRes = await anilist.fetchAnimeByIdWithStatus(cached!.anilistId!);
+      } else if (cached?.malId != null) {
+        aniRes = await anilist.fetchAnimeByMalIdWithStatus(cached!.malId!);
+      } else {
+        aniRes = await anilist.searchAnimeWithStatus(clean.title, year: year);
+        if (aniRes.data == null &&
+            !aniRes.isNetworkError &&
+            cinemetaMeta != null &&
+            cinemetaMeta.name.toLowerCase().trim() !=
+                clean.title.toLowerCase().trim()) {
+          aniRes = await anilist.searchAnimeWithStatus(
+            cinemetaMeta.name,
+            year: year ?? cinemetaMeta.year,
           );
-      final primaryMissed = cinemetaMeta == null && tvdbSeries == null;
+        }
+      }
 
-      if (isConfirmedAnime || primaryMissed) {
-        AnilistFetchResult<AnilistMetadata> aniRes;
-        if (cached?.anilistId != null) {
-          aniRes = await anilist.fetchAnimeByIdWithStatus(cached!.anilistId!);
-        } else if (cached?.malId != null) {
-          aniRes = await anilist.fetchAnimeByMalIdWithStatus(cached!.malId!);
-        } else {
-          aniRes = await anilist.searchAnimeWithStatus(clean.title, year: year);
-          if (aniRes.data == null &&
-              !aniRes.isNetworkError &&
-              cinemetaMeta != null &&
-              cinemetaMeta.name.toLowerCase().trim() !=
-                  clean.title.toLowerCase().trim()) {
-            aniRes = await anilist.searchAnimeWithStatus(
-              cinemetaMeta.name,
-              year: year ?? cinemetaMeta.year,
+      if (aniRes.isNetworkError) {
+        hadNetworkError = true;
+      } else {
+        cleanAttempted.add('anilist');
+      }
+      anilistMeta = aniRes.data;
+
+      // Cross-ID bridge when primary missed (e.g. Romaji anime folder matched on AniList)
+      if (primaryMissed && anilistMeta != null) {
+        final bridgeTitles = <String>{
+          if (anilistMeta.titleEnglish != null) anilistMeta.titleEnglish!,
+          if (anilistMeta.titleRomaji != null) anilistMeta.titleRomaji!,
+        }.where((s) => s.trim().isNotEmpty).toList();
+
+        final aniIsMovie = anilistMeta.format == 'movie' || isMovie;
+        final aniYear = anilistMeta.year ?? year;
+
+        for (final bTitle in bridgeTitles) {
+          if (cinemetaMeta == null) {
+            final cRes = await cinemeta.searchBestMatch(
+              bTitle,
+              isMovie: aniIsMovie,
+              year: aniYear,
             );
+            if (cRes.data != null) cinemetaMeta = cRes.data;
           }
-        }
-
-        if (aniRes.isNetworkError) {
-          hadNetworkError = true;
-        } else {
-          cleanAttempted.add('anilist');
-        }
-        anilistMeta = aniRes.data;
-
-        // Cross-ID bridge when primary missed (e.g. Romaji anime folder matched on AniList)
-        if (primaryMissed && anilistMeta != null) {
-          final bridgeTitles = <String>{
-            if (anilistMeta.titleEnglish != null) anilistMeta.titleEnglish!,
-            if (anilistMeta.titleRomaji != null) anilistMeta.titleRomaji!,
-          }.where((s) => s.trim().isNotEmpty).toList();
-
-          final aniIsMovie = anilistMeta.format == 'movie' || isMovie;
-          final aniYear = anilistMeta.year ?? year;
-
-          for (final bTitle in bridgeTitles) {
-            if (cinemetaMeta == null && settings.enableCinemeta) {
-              final cRes = await cinemeta.searchBestMatch(
-                bTitle,
-                isMovie: aniIsMovie,
-                year: aniYear,
-              );
-              if (cRes.data != null) cinemetaMeta = cRes.data;
-            }
-            if (tvdbSeries == null && tvdb.isConfigured) {
-              final (s, ext) = await _lookupTvdb(
-                tvdb: tvdb,
-                knownImdbId: cinemetaMeta?.imdbId,
-                searchTitles: [bTitle],
-                preferredType: aniIsMovie ? 'movie' : 'series',
-                isMovie: aniIsMovie,
-                year: aniYear,
-              );
-              tvdbSeries = s;
-              tvdbExtended = ext;
-            }
-            if (cinemetaMeta != null &&
-                (!tvdb.isConfigured || tvdbSeries != null)) {
-              break;
-            }
+          if (tvdbSeries == null && tvdb.isConfigured) {
+            final (s, ext) = await _lookupTvdb(
+              tvdb: tvdb,
+              knownImdbId: cinemetaMeta?.imdbId,
+              searchTitles: [bTitle],
+              preferredType: aniIsMovie ? 'movie' : 'series',
+              isMovie: aniIsMovie,
+              year: aniYear,
+            );
+            tvdbSeries = s;
+            tvdbExtended = ext;
+          }
+          if (cinemetaMeta != null &&
+              (!tvdb.isConfigured || tvdbSeries != null)) {
+            break;
           }
         }
       }
@@ -836,12 +827,7 @@ final metadataProvider = FutureProvider.family<ShowMetadata?, String>((
 ) async {
   ref.watch(databaseProvider);
   ref.watch(simklAuthProvider.select((s) => s.isAuthenticated));
-  ref.watch(
-    settingsProvider.select(
-      (s) =>
-          (s.enableCinemeta, s.enableAnilist, s.useSimklMetadata, s.tvdbApiKey),
-    ),
-  );
+  ref.watch(settingsProvider.select((s) => (s.useSimklMetadata, s.tvdbApiKey)));
   return resolveShowMetadata(ref, groupTitle);
 });
 
@@ -959,7 +945,6 @@ final episodeNamesProvider =
       }
 
       final tvdb = ref.watch(tvdbProvider);
-      final settings = ref.watch(settingsProvider);
       final cinemeta = ref.watch(cinemetaProvider);
 
       Map<(int, int), String> map = {};
@@ -992,10 +977,7 @@ final episodeNamesProvider =
       }
 
       // fallback to cinemeta episode list via IMDb ID
-      if (map.isEmpty &&
-          settings.enableCinemeta &&
-          meta.imdbId != null &&
-          meta.imdbId!.isNotEmpty) {
+      if (map.isEmpty && meta.imdbId != null && meta.imdbId!.isNotEmpty) {
         final res = await cinemeta.fetchMeta(meta.imdbId!, isMovie: false);
         if (res.data != null && res.data!.episodes.isNotEmpty) {
           map = res.data!.episodes;

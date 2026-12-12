@@ -5,7 +5,6 @@ import 'package:argus/features/library/library_screen.dart';
 import 'package:argus/features/search/search_screen.dart';
 import 'package:argus/features/settings/settings_screen.dart';
 import 'package:argus/features/sources/sources_screen.dart';
-import 'package:argus/features/shell/widgets/metadata_notice_dialog.dart';
 import 'package:argus/core/services/update_service.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -322,7 +321,6 @@ class _AppShellState extends ConsumerState<AppShell> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
-        showMetadataNoticeDialogIfNeeded(context, ref);
         checkAppUpdateOnLaunchIfNeeded(context, ref);
       }
     });
