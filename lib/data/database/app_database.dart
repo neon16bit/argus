@@ -1365,10 +1365,16 @@ class AppDatabase extends _$AppDatabase {
       UNION
       SELECT a.group_title FROM show_aliases a
       INNER JOIN media_shows s ON a.show_id = s.id
-      WHERE s.resolved_title LIKE ?2 OR s.title_en LIKE ?2
+      WHERE s.resolved_title LIKE ?2 ESCAPE '\\'
+         OR s.title_en LIKE ?2 ESCAPE '\\'
+         OR REPLACE(s.resolved_title, '-', '') LIKE ?2 ESCAPE '\\'
+         OR REPLACE(s.title_en, '-', '') LIKE ?2 ESCAPE '\\'
       UNION
       SELECT group_title FROM media_shows
-      WHERE resolved_title LIKE ?2 OR title_en LIKE ?2
+      WHERE resolved_title LIKE ?2 ESCAPE '\\'
+         OR title_en LIKE ?2 ESCAPE '\\'
+         OR REPLACE(resolved_title, '-', '') LIKE ?2 ESCAPE '\\'
+         OR REPLACE(title_en, '-', '') LIKE ?2 ESCAPE '\\'
     )
     SELECT
       COALESCE('show:' || CAST(a.show_id AS TEXT), 'title:' || m.group_title) as result_key,
@@ -1411,7 +1417,10 @@ class AppDatabase extends _$AppDatabase {
     LEFT JOIN show_aliases a ON f.clean_title = a.group_title
     LEFT JOIN media_shows s ON a.show_id = s.id
     LEFT JOIN sources src ON f.source_id = src.id
-    WHERE f.clean_title LIKE ?2
+    WHERE (
+      f.clean_title LIKE ?2 ESCAPE '\\'
+      OR REPLACE(f.clean_title, '-', '') LIKE ?2 ESCAPE '\\'
+    )
     AND NOT EXISTS (
       SELECT 1 FROM media_items m3 WHERE m3.group_title = f.clean_title
     )
@@ -1426,14 +1435,37 @@ class AppDatabase extends _$AppDatabase {
     LIMIT 50
   ''';
 
+  static final _kSearchSeparatorPattern = RegExp(
+    r'''[\s\-–—_:;.'’"`/,!?()\[\]]+''',
+  );
+
+  static ({String fts, String like})? _buildSearchPatterns(String query) {
+    final tokens = query
+        .trim()
+        .split(_kSearchSeparatorPattern)
+        .where((t) => t.isNotEmpty)
+        .toList();
+    if (tokens.isEmpty) return null;
+
+    final fts = tokens.map((t) => '"${t.replaceAll('"', '""')}"*').join(' ');
+    final likeTokens = tokens.map(
+      (t) => t
+          .replaceAll('\\', '\\\\')
+          .replaceAll('%', '\\%')
+          .replaceAll('_', '\\_'),
+    );
+    final like = '%${likeTokens.join('%')}%';
+    return (fts: fts, like: like);
+  }
+
   Future<List<Map<String, dynamic>>> searchShows(String query) async {
-    if (query.trim().isEmpty) return [];
-    final escaped = query.replaceAll('"', '""');
+    final patterns = _buildSearchPatterns(query);
+    if (patterns == null) return [];
     final results = await customSelect(
       _kSearchSql,
       variables: [
-        Variable.withString('"$escaped"*'),
-        Variable.withString('%$query%'),
+        Variable.withString(patterns.fts),
+        Variable.withString(patterns.like),
       ],
       readsFrom: {mediaItems, mediaShows, showAliases, indexedFolders},
     ).get();
@@ -1441,13 +1473,13 @@ class AppDatabase extends _$AppDatabase {
   }
 
   Stream<List<Map<String, dynamic>>> watchSearchShows(String query) {
-    if (query.trim().isEmpty) return Stream.value([]);
-    final escaped = query.replaceAll('"', '""');
+    final patterns = _buildSearchPatterns(query);
+    if (patterns == null) return Stream.value([]);
     return customSelect(
       _kSearchSql,
       variables: [
-        Variable.withString('"$escaped"*'),
-        Variable.withString('%$query%'),
+        Variable.withString(patterns.fts),
+        Variable.withString(patterns.like),
       ],
       readsFrom: {mediaItems, mediaShows, showAliases, indexedFolders},
     ).watch().map((rows) => rows.map((row) => row.data).toList());
@@ -1501,54 +1533,111 @@ class AppDatabase extends _$AppDatabase {
     int limit = 100,
     int offset = 0,
   }) async {
-    // try indexed_folders first (grouped sources)
-    final foldersQuery = selectOnly(indexedFolders)
-      ..addColumns([
-        indexedFolders.cleanTitle,
-        indexedFolders.folderUrl,
-        indexedFolders.isScraped,
-        indexedFolders.year,
-      ])
-      ..where(indexedFolders.sourceId.equals(sourceId));
-    if (searchQuery != null && searchQuery.isNotEmpty) {
-      foldersQuery.where(indexedFolders.cleanTitle.like('%$searchQuery%'));
-    }
-    foldersQuery
-      ..groupBy([indexedFolders.cleanTitle, indexedFolders.folderUrl])
-      ..orderBy([OrderingTerm(expression: indexedFolders.cleanTitle)])
-      ..limit(limit, offset: offset);
-    final foldersResult = await foldersQuery.get();
+    final hasSearch = searchQuery != null && searchQuery.trim().isNotEmpty;
+    final patterns = hasSearch ? _buildSearchPatterns(searchQuery) : null;
+    if (hasSearch && patterns == null) return [];
 
-    // if we got results, or weare past the first page, use folders
+    // try indexed_folders first (grouped sources)
+    final foldersResult =
+        await (patterns != null
+                ? customSelect(
+                    '''
+                SELECT clean_title, folder_url, is_scraped, year
+                FROM indexed_folders
+                WHERE source_id = ?1
+                  AND (
+                    clean_title LIKE ?2 ESCAPE '\\'
+                    OR REPLACE(clean_title, '-', '') LIKE ?2 ESCAPE '\\'
+                  )
+                GROUP BY clean_title, folder_url
+                ORDER BY clean_title ASC
+                LIMIT ?3 OFFSET ?4
+                ''',
+                    variables: [
+                      Variable.withInt(sourceId),
+                      Variable.withString(patterns.like),
+                      Variable.withInt(limit),
+                      Variable.withInt(offset),
+                    ],
+                    readsFrom: {indexedFolders},
+                  )
+                : customSelect(
+                    '''
+                SELECT clean_title, folder_url, is_scraped, year
+                FROM indexed_folders
+                WHERE source_id = ?1
+                GROUP BY clean_title, folder_url
+                ORDER BY clean_title ASC
+                LIMIT ?2 OFFSET ?3
+                ''',
+                    variables: [
+                      Variable.withInt(sourceId),
+                      Variable.withInt(limit),
+                      Variable.withInt(offset),
+                    ],
+                    readsFrom: {indexedFolders},
+                  ))
+            .get();
+
+    // if we got results, or we are past the first page, use folders
     if (foldersResult.isNotEmpty || offset > 0) {
       return foldersResult
           .map(
             (r) => {
-              'group_title': r.read(indexedFolders.cleanTitle)!,
-              'folder_url': r.read(indexedFolders.folderUrl),
-              'is_scraped': r.read(indexedFolders.isScraped) == true ? 1 : 0,
-              'year': r.read(indexedFolders.year),
+              'group_title': r.read<String>('clean_title'),
+              'folder_url': r.readNullable<String>('folder_url'),
+              'is_scraped': r.read<bool>('is_scraped') ? 1 : 0,
+              'year': r.readNullable<int>('year'),
             },
           )
           .toList();
     }
 
     // fallback to media_items distinct group titles (flat sources)
-    final itemsQuery = selectOnly(mediaItems)
-      ..addColumns([mediaItems.groupTitle])
-      ..where(mediaItems.sourceId.equals(sourceId));
-    if (searchQuery != null && searchQuery.isNotEmpty) {
-      itemsQuery.where(mediaItems.groupTitle.like('%$searchQuery%'));
-    }
-    itemsQuery
-      ..groupBy([mediaItems.groupTitle])
-      ..orderBy([OrderingTerm(expression: mediaItems.groupTitle)])
-      ..limit(limit, offset: offset);
-    final itemsResult = await itemsQuery.get();
+    final itemsResult =
+        await (patterns != null
+                ? customSelect(
+                    '''
+                SELECT group_title
+                FROM media_items
+                WHERE source_id = ?1
+                  AND (
+                    group_title LIKE ?2 ESCAPE '\\'
+                    OR REPLACE(group_title, '-', '') LIKE ?2 ESCAPE '\\'
+                  )
+                GROUP BY group_title
+                ORDER BY group_title ASC
+                LIMIT ?3 OFFSET ?4
+                ''',
+                    variables: [
+                      Variable.withInt(sourceId),
+                      Variable.withString(patterns.like),
+                      Variable.withInt(limit),
+                      Variable.withInt(offset),
+                    ],
+                    readsFrom: {mediaItems},
+                  )
+                : customSelect(
+                    '''
+                SELECT group_title
+                FROM media_items
+                WHERE source_id = ?1
+                GROUP BY group_title
+                ORDER BY group_title ASC
+                LIMIT ?2 OFFSET ?3
+                ''',
+                    variables: [
+                      Variable.withInt(sourceId),
+                      Variable.withInt(limit),
+                      Variable.withInt(offset),
+                    ],
+                    readsFrom: {mediaItems},
+                  ))
+            .get();
     return itemsResult
         .map(
           (r) => {
-            'group_title': r.read(mediaItems.groupTitle)!,
+            'group_title': r.read<String>('group_title'),
             'folder_url': null,
             'is_scraped': 1,
             'year': null,
