@@ -990,3 +990,107 @@ final episodeNamesProvider =
 
       return map;
     });
+
+class AbsoluteEpisodeIndex {
+  final Map<int, String> namesByAbsolute;
+  final Map<int, int> maxEpisodeBySeason;
+  final List<(int season, int count)> _seasonCounts;
+
+  const AbsoluteEpisodeIndex({
+    required this.namesByAbsolute,
+    required this.maxEpisodeBySeason,
+    required this._seasonCounts,
+  });
+
+  static const empty = AbsoluteEpisodeIndex(
+    namesByAbsolute: {},
+    maxEpisodeBySeason: {},
+    seasonCounts: [],
+  );
+
+  int priorEpisodeCountFor(int season) {
+    var total = 0;
+    for (final entry in _seasonCounts) {
+      if (entry.$1 < season) total += entry.$2;
+    }
+    return total;
+  }
+}
+
+AbsoluteEpisodeIndex buildAbsoluteEpisodeIndex(
+  Map<(int, int), String> episodeNames,
+) {
+  if (episodeNames.isEmpty) return AbsoluteEpisodeIndex.empty;
+
+  final regularEntries =
+      episodeNames.entries.where((e) => e.key.$1 >= 1 && e.key.$2 >= 1).toList()
+        ..sort((a, b) {
+          final s = a.key.$1.compareTo(b.key.$1);
+          return s != 0 ? s : a.key.$2.compareTo(b.key.$2);
+        });
+
+  final namesByAbsolute = <int, String>{};
+  final maxBySeason = <int, int>{};
+  final countsBySeason = <int, int>{};
+
+  for (var i = 0; i < regularEntries.length; i++) {
+    final entry = regularEntries[i];
+    final season = entry.key.$1;
+    final ep = entry.key.$2;
+    namesByAbsolute[i + 1] = entry.value;
+    countsBySeason[season] = (countsBySeason[season] ?? 0) + 1;
+    final prevMax = maxBySeason[season];
+    if (prevMax == null || ep > prevMax) {
+      maxBySeason[season] = ep;
+    }
+  }
+
+  final seasonCounts =
+      countsBySeason.entries.map((e) => (e.key, e.value)).toList()
+        ..sort((a, b) => a.$1.compareTo(b.$1));
+
+  return AbsoluteEpisodeIndex(
+    namesByAbsolute: namesByAbsolute,
+    maxEpisodeBySeason: maxBySeason,
+    seasonCounts: seasonCounts,
+  );
+}
+
+String? resolveEpisodeName({
+  required Map<(int, int), String> episodeNames,
+  required AbsoluteEpisodeIndex absoluteIndex,
+  required int? season,
+  required int? episode,
+}) {
+  if (episode == null) return null;
+  if (season == null) {
+    return absoluteIndex.namesByAbsolute[episode];
+  }
+
+  final direct = episodeNames[(season, episode)];
+  if (direct != null) return direct;
+
+  // never fall back to regular episodes for Specials (season 0) or Season 1
+  if (season < 2) return null;
+
+  // hybrid long running numbering (darn it one piece) only fall back
+  // when the show has >= 25 prior regular episodes and the episode number
+  // exceeds both the prior cumulative count and the season's max episode.
+  final priorCount = absoluteIndex.priorEpisodeCountFor(season);
+  final seasonMax = absoluteIndex.maxEpisodeBySeason[season];
+  if (priorCount >= 25 &&
+      episode > priorCount &&
+      (seasonMax == null || episode > seasonMax)) {
+    return absoluteIndex.namesByAbsolute[episode];
+  }
+  return null;
+}
+
+final absoluteEpisodeIndexProvider =
+    Provider.family<AbsoluteEpisodeIndex, String>((ref, groupTitle) {
+      final episodeNames = ref.watch(episodeNamesProvider(groupTitle)).value;
+      if (episodeNames == null || episodeNames.isEmpty) {
+        return AbsoluteEpisodeIndex.empty;
+      }
+      return buildAbsoluteEpisodeIndex(episodeNames);
+    });

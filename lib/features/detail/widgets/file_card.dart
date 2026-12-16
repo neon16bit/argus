@@ -22,8 +22,18 @@ class FileCard extends ConsumerWidget {
 
     final episodeNames = ref.watch(episodeNamesProvider(item.groupTitle)).value;
     final String? epName;
-    if (item.season != null && item.episode != null && episodeNames != null) {
-      epName = episodeNames[(item.season!, item.episode!)];
+    if (item.episode != null &&
+        episodeNames != null &&
+        episodeNames.isNotEmpty) {
+      final absoluteIndex = ref.watch(
+        absoluteEpisodeIndexProvider(item.groupTitle),
+      );
+      epName = resolveEpisodeName(
+        episodeNames: episodeNames,
+        absoluteIndex: absoluteIndex,
+        season: item.season as int?,
+        episode: item.episode as int?,
+      );
     } else {
       epName = null;
     }

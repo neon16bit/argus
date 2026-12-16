@@ -196,7 +196,7 @@ class _ShowDetailScreenState extends ConsumerState<ShowDetailScreen> {
                     ...sortedSeasons.map((season) {
                       final info = result.seasons[season]!;
                       final seasonLabel = season == null
-                          ? 'Extras'
+                          ? 'Episodes'
                           : season == 0
                           ? 'Specials'
                           : 'Season $season';
@@ -259,6 +259,13 @@ class _ShowDetailScreenState extends ConsumerState<ShowDetailScreen> {
 
       if (updatesToApply.isNotEmpty) {
         await db.updateEpisodeNumbers(updatesToApply);
+        final titlesToInvalidate = {
+          activeGroupTitle,
+          ...items.map((i) => i.groupTitle),
+        };
+        for (final title in titlesToInvalidate) {
+          ref.invalidate(episodeNamesProvider(title));
+        }
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
@@ -1036,7 +1043,11 @@ class _ShowDetailScreenState extends ConsumerState<ShowDetailScreen> {
                         Tab(
                           text: season == 0
                               ? 'Specials'
-                              : (season == null ? 'Extras' : 'Season $season'),
+                              : season == null
+                              ? (viewModel.hasNumberedUnseasonedEpisodes
+                                    ? 'Episodes'
+                                    : 'Extras')
+                              : 'Season $season',
                         ),
                     ],
                   ),

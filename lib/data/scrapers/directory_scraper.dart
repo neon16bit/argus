@@ -57,8 +57,19 @@ class DirectoryScraper {
 
   static final _episodeNumberPattern = RegExp(r'\b(\d{1,4})\b');
   static final _specialFolderPattern = RegExp(
-    r'^(specials?|movies?|extras?|ovas?|nc|op-?ed|op|ed|s00?)$',
+    r'^(?:specials?|movies?|extras?|ovas?|nc|op-?ed|op|ed|s00?)$|(?:[\s._-])(?:specials?|movies?|extras?|ovas?)$',
+    caseSensitive: false,
   );
+  static final _ovaFilenamePattern = RegExp(
+    r'(?<![a-zA-Z0-9])OVA(?![a-zA-Z0-9])',
+    caseSensitive: false,
+  );
+
+  static bool isSpecialSubfolder(String parent, String showFolder) {
+    final cleanParent = parent.trim().toLowerCase();
+    if (showFolder.trim().toLowerCase() == cleanParent) return false;
+    return _specialFolderPattern.hasMatch(cleanParent);
+  }
 
   // fetches only the root page and returns top level directory entries
   // returns null if the page looks like a show level source (dirs are season folders)
@@ -408,15 +419,16 @@ class DirectoryScraper {
                             .trim();
                       }
                     }
-                  } else {
-                    final cleanParent = parent.trim().toLowerCase();
-                    if (_specialFolderPattern.hasMatch(cleanParent)) {
-                      if (parentFolder.trim().toLowerCase() != cleanParent) {
-                        season = 0;
-                      }
-                    }
+                  } else if (isSpecialSubfolder(parent, parentFolder)) {
+                    season = 0;
                   }
                 }
+              }
+
+              if (season == null &&
+                  episode == null &&
+                  _ovaFilenamePattern.hasMatch(filename)) {
+                season = 0;
               }
 
               if (cleaned.isSample && season == null && episode == null) {

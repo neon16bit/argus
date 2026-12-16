@@ -6,12 +6,14 @@ class ShowViewModel {
   final List<Source> contributingSources;
   final Map<int?, List<List<dynamic>>> seasonMap;
   final List<int?> sortedSeasons;
+  final bool hasNumberedUnseasonedEpisodes;
 
   ShowViewModel({
     required this.filteredItems,
     required this.contributingSources,
     required this.seasonMap,
     required this.sortedSeasons,
+    required this.hasNumberedUnseasonedEpisodes,
   });
 
   factory ShowViewModel.compute({
@@ -99,13 +101,22 @@ class ShowViewModel {
       ];
     }
 
+    final unseasonedGroups = seasonMap[null];
+    final hasNumberedUnseasonedEpisodes =
+        unseasonedGroups != null &&
+        unseasonedGroups.any((group) => group.first.episode != null);
+
+    int seasonRank(int? s) {
+      if (s == null) return hasNumberedUnseasonedEpisodes ? -1 : 2;
+      if (s > 0) return 0;
+      return 1; // season == 0 (Specials)
+    }
+
     final sortedSeasons = seasonMap.keys.toList()
       ..sort((a, b) {
-        final aVal = a ?? 0;
-        final bVal = b ?? 0;
-        if (aVal == 0 && bVal != 0) return 1;
-        if (bVal == 0 && aVal != 0) return -1;
-        return aVal.compareTo(bVal);
+        final rankDiff = seasonRank(a).compareTo(seasonRank(b));
+        if (rankDiff != 0) return rankDiff;
+        return (a ?? 0).compareTo(b ?? 0);
       });
 
     return ShowViewModel(
@@ -113,6 +124,7 @@ class ShowViewModel {
       contributingSources: contributingSources,
       seasonMap: seasonMap,
       sortedSeasons: sortedSeasons,
+      hasNumberedUnseasonedEpisodes: hasNumberedUnseasonedEpisodes,
     );
   }
 }
