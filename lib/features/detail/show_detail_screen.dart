@@ -10,8 +10,8 @@ import 'package:argus/core/utils/url_utils.dart';
 import 'package:drift/drift.dart' hide Column;
 import 'package:argus/data/database/app_database.dart';
 import 'package:argus/features/detail/widgets/fix_match_dialog.dart';
+import 'package:argus/features/detail/widgets/episode_range_list.dart';
 import 'package:argus/features/detail/widgets/metadata_card.dart';
-import 'package:argus/features/detail/widgets/file_card.dart';
 import 'package:argus/features/detail/widgets/source_filter.dart';
 import 'package:argus/features/detail/show_view_model.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -854,46 +854,24 @@ class _ShowDetailScreenState extends ConsumerState<ShowDetailScreen> {
         viewModel.seasonMap.length == 1 &&
         viewModel.seasonMap.containsKey(null);
 
-    if (viewModel.seasonMap.isEmpty || hasOnlyNullSeason) {
+    if (hasOnlyNullSeason) {
+      return Scaffold(
+        body: FlatEpisodeScrollView(
+          commonSlivers: commonSlivers,
+          groupTitle: activeGroupTitle,
+          groups: viewModel.seasonMap[null]!,
+          preferredFolderUrl: preferredFolderUrl,
+          maxContentWidth: _kMaxContentWidth,
+        ),
+      );
+    }
+
+    if (viewModel.seasonMap.isEmpty) {
       return Scaffold(
         body: CustomScrollView(
           slivers: [
             ...commonSlivers,
-            if (hasOnlyNullSeason) ...[
-              SliverToBoxAdapter(
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(
-                      maxWidth: _kMaxContentWidth,
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-                      child: Text(
-                        'Available Files',
-                        style: Theme.of(context).textTheme.titleLarge,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              SliverList(
-                delegate: SliverChildListDelegate([
-                  ...viewModel.seasonMap[null]!.map(
-                    (group) => Center(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(
-                          maxWidth: _kMaxContentWidth,
-                        ),
-                        child: FileCard(
-                          group: group,
-                          preferredFolderUrl: preferredFolderUrl,
-                        ),
-                      ),
-                    ),
-                  ),
-                ]),
-              ),
-            ] else if (isAnyUnscraped) ...[
+            if (isAnyUnscraped) ...[
               SliverFillRemaining(
                 hasScrollBody: false,
                 child: Center(
@@ -1058,30 +1036,13 @@ class _ShowDetailScreenState extends ConsumerState<ShowDetailScreen> {
           body: TabBarView(
             children: [
               for (final season in viewModel.sortedSeasons)
-                ScrollConfiguration(
-                  behavior: ScrollConfiguration.of(
-                    context,
-                  ).copyWith(scrollbars: false),
-                  child: ListView.builder(
-                    key: PageStorageKey('season_${activeGroupTitle}_$season'),
-                    primary: true,
-                    padding: const EdgeInsets.only(top: 8, bottom: 32),
-                    itemCount: viewModel.seasonMap[season]!.length,
-                    itemBuilder: (context, index) {
-                      final group = viewModel.seasonMap[season]![index];
-                      return Center(
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(
-                            maxWidth: _kMaxContentWidth,
-                          ),
-                          child: FileCard(
-                            group: group,
-                            preferredFolderUrl: preferredFolderUrl,
-                          ),
-                        ),
-                      );
-                    },
-                  ),
+                EpisodeRangeList(
+                  key: ValueKey('${activeGroupTitle}_$season'),
+                  groupTitle: activeGroupTitle,
+                  season: season,
+                  groups: viewModel.seasonMap[season]!,
+                  preferredFolderUrl: preferredFolderUrl,
+                  maxContentWidth: _kMaxContentWidth,
                 ),
             ],
           ),
