@@ -36,10 +36,15 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-gradle-
 
+      - name: Read Flutter Version
+        id: flutter-version
+        run: echo "version=$(tr -d '\r\n ' < .flutter-version)" >> "$GITHUB_OUTPUT"
+
       - name: Setup Flutter SDK
         uses: subosito/flutter-action@v2
         with:
-          flutter-version-file: .flutter-version
+          flutter-version: ${{ steps.flutter-version.outputs.version }}
+          channel: 'stable'
           cache: true
 
       - name: Install Dependencies
@@ -122,10 +127,15 @@ jobs:
             libmpv-dev \
             libsqlite3-dev
 
+      - name: Read Flutter Version
+        id: flutter-version
+        run: echo "version=$(tr -d '\r\n ' < .flutter-version)" >> "$GITHUB_OUTPUT"
+
       - name: Setup Flutter SDK
         uses: subosito/flutter-action@v2
         with:
-          flutter-version-file: .flutter-version
+          flutter-version: ${{ steps.flutter-version.outputs.version }}
+          channel: 'stable'
           cache: true
 
       - name: Install Dependencies
@@ -209,10 +219,18 @@ jobs:
         shell: pwsh
         run: git config --system core.longpaths true
 
+      - name: Read Flutter Version
+        id: flutter-version
+        shell: pwsh
+        run: |
+          $version = (Get-Content -Raw .flutter-version).Trim()
+          "version=$version" >> $env:GITHUB_OUTPUT
+
       - name: Setup Flutter SDK
         uses: subosito/flutter-action@v2
         with:
-          flutter-version-file: .flutter-version
+          flutter-version: ${{ steps.flutter-version.outputs.version }}
+          channel: 'stable'
           cache: true
 
       - name: Install Dependencies
@@ -267,10 +285,15 @@ jobs:
       - name: Checkout Source Code
         uses: actions/checkout@v4
 
+      - name: Read Flutter Version
+        id: flutter-version
+        run: echo "version=$(tr -d '\r\n ' < .flutter-version)" >> "$GITHUB_OUTPUT"
+
       - name: Setup Flutter SDK
         uses: subosito/flutter-action@v2
         with:
-          flutter-version-file: .flutter-version
+          flutter-version: ${{ steps.flutter-version.outputs.version }}
+          channel: 'stable'
           cache: true
 
       - name: Install Dependencies

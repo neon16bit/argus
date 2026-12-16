@@ -49,10 +49,15 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-gradle-
 
+      - name: Read Flutter Version
+        id: flutter-version
+        run: echo "version=$(tr -d '\r\n ' < .flutter-version)" >> "$GITHUB_OUTPUT"
+
       - name: Setup Flutter SDK
         uses: subosito/flutter-action@v2
         with:
-          flutter-version-file: .flutter-version
+          flutter-version: ${{ steps.flutter-version.outputs.version }}
+          channel: 'stable'
           cache: true
 
       - name: Install Dependencies

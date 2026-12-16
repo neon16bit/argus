@@ -1,0 +1,6 @@
+- Switched default metadata to keyless Cinemeta and AniList with opt-in Simkl/TVDB support
+- Added canonical show deduplication and manual Fix Match dialog
+- Added episode range chips and inline filter for 100+ episode shows
+- Improved absolute episode naming, specials grouping, and hyphenated folder/episode parsing
+- Made search punctuation-insensitive across global and source browsing
+- Enabled F-Droid reproducible builds with runtime installer detection
