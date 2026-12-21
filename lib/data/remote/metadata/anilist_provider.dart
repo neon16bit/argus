@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:collection';
 import 'dart:convert';
 import 'package:argus/data/remote/metadata/title_matcher.dart';
 import 'package:flutter/foundation.dart';
@@ -143,10 +145,32 @@ class AnilistMetadata {
 class AnilistProvider {
   static const _endpoint = 'https://graphql.anilist.co';
   static const _timeout = Duration(seconds: 6);
+  static const _defaultMaxConcurrent = 2;
+  static const _defaultMaxRetryAfter = Duration(seconds: 5);
+  static const _fallbackRateLimitDelay = Duration(seconds: 2);
+  static const _maxCooldownCap = Duration(seconds: 60);
 
   final http.Client? _client;
+  final int _maxConcurrent;
+  final Duration _maxRetryAfter;
+  final Duration _defaultRateLimitDelay;
+  final DateTime Function() _clock;
+  final Future<void> Function(Duration) _sleeper;
 
-  AnilistProvider({this._client});
+  int _inFlight = 0;
+  final Queue<Completer<void>> _waiters = Queue<Completer<void>>();
+  DateTime? _cooldownUntil;
+
+  AnilistProvider({
+    this._client,
+    int maxConcurrent = _defaultMaxConcurrent,
+    this._maxRetryAfter = _defaultMaxRetryAfter,
+    this._defaultRateLimitDelay = _fallbackRateLimitDelay,
+    DateTime Function()? clock,
+    Future<void> Function(Duration)? sleeper,
+  }) : _maxConcurrent = maxConcurrent > 0 ? maxConcurrent : 1,
+       _clock = clock ?? DateTime.now,
+       _sleeper = sleeper ?? Future<void>.delayed;
 
   static const _mediaFields = r'''
     id
@@ -285,6 +309,9 @@ query (\$idMal: Int) {
 
     if (year != null) {
       final yearRes = await searchAnimeCandidates(cleanTitle, year: year);
+      if (yearRes.isNetworkError) {
+        return const AnilistFetchResult(isNetworkError: true);
+      }
       hadNetworkError |= yearRes.isNetworkError;
       final best = pickBestMatch(
         yearRes.data ?? const [],
@@ -311,13 +338,56 @@ query (\$idMal: Int) {
     return (await searchAnimeWithStatus(title, year: year)).data;
   }
 
-  Future<http.Response> _post(Map<String, dynamic> body) {
-    final uri = Uri.parse(_endpoint);
-    final headers = {
-      'Content-Type': 'application/json',
-      'Accept': 'application/json',
-    };
-    final encoded = jsonEncode(body);
+  Future<void> _acquireSlot() async {
+    if (_inFlight < _maxConcurrent) {
+      _inFlight++;
+      return;
+    }
+    final completer = Completer<void>();
+    _waiters.addLast(completer);
+    await completer.future;
+  }
+
+  void _releaseSlot() {
+    if (_waiters.isNotEmpty) {
+      _waiters.removeFirst().complete();
+    } else if (_inFlight > 0) {
+      _inFlight--;
+    }
+  }
+
+  Duration _parseRetryAfter(Map<String, String> headers) {
+    String? raw = headers['retry-after'];
+    if (raw == null) {
+      for (final entry in headers.entries) {
+        if (entry.key.toLowerCase() == 'retry-after') {
+          raw = entry.value;
+          break;
+        }
+      }
+    }
+    if (raw != null) {
+      final secs = int.tryParse(raw.trim());
+      if (secs != null && secs >= 0) {
+        return Duration(seconds: secs);
+      }
+    }
+    return _defaultRateLimitDelay;
+  }
+
+  void _recordCooldown(Duration delay) {
+    final clamped = delay > _maxCooldownCap ? _maxCooldownCap : delay;
+    final until = _clock().add(clamped);
+    if (_cooldownUntil == null || until.isAfter(_cooldownUntil!)) {
+      _cooldownUntil = until;
+    }
+  }
+
+  Future<http.Response> _sendPost(
+    Uri uri,
+    Map<String, String> headers,
+    String encoded,
+  ) {
     final client = _client;
     if (client != null) {
       return client
@@ -325,6 +395,53 @@ query (\$idMal: Int) {
           .timeout(_timeout);
     }
     return http.post(uri, headers: headers, body: encoded).timeout(_timeout);
+  }
+
+  Future<http.Response> _post(Map<String, dynamic> body) async {
+    final uri = Uri.parse(_endpoint);
+    final headers = {
+      'Content-Type': 'application/json',
+      'Accept': 'application/json',
+    };
+    final encoded = jsonEncode(body);
+
+    await _acquireSlot();
+    try {
+      final now = _clock();
+      if (_cooldownUntil != null && now.isBefore(_cooldownUntil!)) {
+        final remaining = _cooldownUntil!.difference(now);
+        if (remaining > _maxRetryAfter) {
+          return http.Response('', 429);
+        }
+        await _sleeper(remaining);
+      }
+
+      var response = await _sendPost(uri, headers, encoded);
+      if (response.statusCode == 429) {
+        final retryAfter = _parseRetryAfter(response.headers);
+        _recordCooldown(retryAfter);
+        if (retryAfter <= _maxRetryAfter) {
+          if (retryAfter > Duration.zero) {
+            await _sleeper(retryAfter);
+          }
+          final afterWait = _clock();
+          if (_cooldownUntil != null && afterWait.isBefore(_cooldownUntil!)) {
+            final remaining = _cooldownUntil!.difference(afterWait);
+            if (remaining > _maxRetryAfter) {
+              return http.Response('', 429);
+            }
+            await _sleeper(remaining);
+          }
+          response = await _sendPost(uri, headers, encoded);
+          if (response.statusCode == 429) {
+            _recordCooldown(_parseRetryAfter(response.headers));
+          }
+        }
+      }
+      return response;
+    } finally {
+      _releaseSlot();
+    }
   }
 
   Future<AnilistFetchResult<AnilistMetadata>> _executeSingleGraphQL(
