@@ -45,7 +45,8 @@ for req in \
   fi
 done
 
-WORK="$APP_ROOT/.libmpv-build"
+WORK="/tmp/argus-libmpv-build"
+export GIT_CEILING_DIRECTORIES="/tmp"
 rm -rf "$WORK"
 trap 'rm -rf "$WORK"' EXIT
 
