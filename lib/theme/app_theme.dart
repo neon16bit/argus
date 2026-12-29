@@ -1,9 +1,11 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'catppuccin.dart';
 
 class AppTheme {
   AppTheme._();
+
+  static const String _displayFont = 'Outfit';
+  static const String _bodyFont = 'Inter';
 
   // status colors
   static const Color online = Colors.green;
@@ -69,6 +71,7 @@ class AppTheme {
     return ThemeData(
       useMaterial3: true,
       brightness: palette.brightness,
+      fontFamily: _bodyFont,
       scaffoldBackgroundColor: resolvedBase,
       colorScheme: ColorScheme(
         brightness: palette.brightness,
@@ -93,7 +96,8 @@ class AppTheme {
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: false,
-        titleTextStyle: GoogleFonts.outfit(
+        titleTextStyle: TextStyle(
+          fontFamily: _displayFont,
           fontSize: 22,
           fontWeight: FontWeight.w600,
           color: palette.text,
@@ -117,7 +121,11 @@ class AppTheme {
           horizontal: 16,
           vertical: 14,
         ),
-        hintStyle: GoogleFonts.inter(color: palette.overlay1, fontSize: 14),
+        hintStyle: TextStyle(
+          fontFamily: _bodyFont,
+          color: palette.overlay1,
+          fontSize: 14,
+        ),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
@@ -128,7 +136,8 @@ class AppTheme {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
           ),
-          textStyle: GoogleFonts.inter(
+          textStyle: const TextStyle(
+            fontFamily: _bodyFont,
             fontSize: 14,
             fontWeight: FontWeight.w600,
           ),
@@ -137,7 +146,8 @@ class AppTheme {
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           foregroundColor: primary,
-          textStyle: GoogleFonts.inter(
+          textStyle: const TextStyle(
+            fontFamily: _bodyFont,
             fontSize: 14,
             fontWeight: FontWeight.w600,
           ),
@@ -157,7 +167,7 @@ class AppTheme {
       snackBarTheme: SnackBarThemeData(
         backgroundColor: resolvedSurface,
         actionTextColor: primary,
-        contentTextStyle: GoogleFonts.inter(color: palette.text),
+        contentTextStyle: TextStyle(fontFamily: _bodyFont, color: palette.text),
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
@@ -169,57 +179,68 @@ class AppTheme {
 
   static TextTheme _buildTextTheme(CatppuccinPalette p) {
     return TextTheme(
-      displayLarge: GoogleFonts.outfit(
+      displayLarge: TextStyle(
+        fontFamily: _displayFont,
         fontSize: 32,
         fontWeight: FontWeight.w700,
         color: p.text,
       ),
-      headlineLarge: GoogleFonts.outfit(
+      headlineLarge: TextStyle(
+        fontFamily: _displayFont,
         fontSize: 28,
         fontWeight: FontWeight.w600,
         color: p.text,
       ),
-      headlineMedium: GoogleFonts.outfit(
+      headlineMedium: TextStyle(
+        fontFamily: _displayFont,
         fontSize: 22,
         fontWeight: FontWeight.w600,
         color: p.text,
       ),
-      headlineSmall: GoogleFonts.outfit(
+      headlineSmall: TextStyle(
+        fontFamily: _displayFont,
         fontSize: 18,
         fontWeight: FontWeight.w600,
         color: p.text,
       ),
-      titleLarge: GoogleFonts.inter(
+      titleLarge: TextStyle(
+        fontFamily: _bodyFont,
         fontSize: 16,
         fontWeight: FontWeight.w600,
         color: p.text,
       ),
-      titleMedium: GoogleFonts.inter(
+      titleMedium: TextStyle(
+        fontFamily: _bodyFont,
         fontSize: 14,
         fontWeight: FontWeight.w600,
         color: p.text,
       ),
-      titleSmall: GoogleFonts.inter(
+      titleSmall: TextStyle(
+        fontFamily: _bodyFont,
         fontSize: 12,
         fontWeight: FontWeight.w500,
         color: p.subtext1,
       ),
-      bodyLarge: GoogleFonts.inter(
+      bodyLarge: TextStyle(
+        fontFamily: _bodyFont,
         fontSize: 16,
         fontWeight: FontWeight.w400,
         color: p.text,
       ),
-      bodyMedium: GoogleFonts.inter(
+      bodyMedium: TextStyle(
+        fontFamily: _bodyFont,
         fontSize: 14,
         fontWeight: FontWeight.w400,
         color: p.subtext0,
       ),
-      bodySmall: GoogleFonts.inter(
+      bodySmall: TextStyle(
+        fontFamily: _bodyFont,
         fontSize: 12,
         fontWeight: FontWeight.w400,
         color: p.overlay1,
       ),
-      labelLarge: GoogleFonts.inter(
+      labelLarge: TextStyle(
+        fontFamily: _bodyFont,
         fontSize: 14,
         fontWeight: FontWeight.w600,
         color: p.text,
