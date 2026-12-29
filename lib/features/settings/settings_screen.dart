@@ -361,6 +361,16 @@ class SettingsScreen extends ConsumerWidget {
               ),
             ),
           ),
+          SwitchListTile(
+            secondary: const Icon(Icons.cloud_download_outlined),
+            title: const Text('Fetch online metadata'),
+            subtitle: const Text(
+              'Use Cinemeta (IMDb/Metahub) and AniList for titles, posters, and episode guides',
+            ),
+            value: settings.enableOnlineMetadata,
+            onChanged: (v) =>
+                ref.read(settingsProvider.notifier).setEnableOnlineMetadata(v),
+          ),
           const SimklSyncSection(),
           const SizedBox(height: 8),
           const TvdbSettingsSection(),

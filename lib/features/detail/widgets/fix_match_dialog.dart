@@ -123,17 +123,22 @@ class _FixMatchDialogState extends ConsumerState<FixMatchDialog> {
     });
 
     try {
+      final settings = ref.read(settingsProvider);
       final simklAuth = ref.read(simklAuthProvider);
       final cinemeta = ref.read(cinemetaProvider);
       final anilist = ref.read(anilistProvider);
       final tvdb = ref.read(tvdbProvider);
       final simkl = ref.read(simklProvider);
 
-      final futures = <Future<List<_MatchCandidate>>>[
-        _searchCinemeta(cinemeta, query, isMovie: widget.isMovie),
-        _searchCinemeta(cinemeta, query, isMovie: !widget.isMovie),
-        _searchAnilist(anilist, query),
-      ];
+      final futures = <Future<List<_MatchCandidate>>>[];
+
+      if (settings.enableOnlineMetadata) {
+        futures.addAll([
+          _searchCinemeta(cinemeta, query, isMovie: widget.isMovie),
+          _searchCinemeta(cinemeta, query, isMovie: !widget.isMovie),
+          _searchAnilist(anilist, query),
+        ]);
+      }
 
       if (tvdb.isConfigured) {
         futures.add(_searchTvdb(tvdb, query));
@@ -141,6 +146,16 @@ class _FixMatchDialogState extends ConsumerState<FixMatchDialog> {
 
       if (simklAuth.isAuthenticated) {
         futures.add(_searchSimkl(simkl, query));
+      }
+
+      if (futures.isEmpty) {
+        setState(() {
+          _results = const [];
+          _isSearching = false;
+          _errorMessage =
+              'Online metadata is disabled. Enable it in Settings to search.';
+        });
+        return;
       }
 
       final batches = await Future.wait(futures);

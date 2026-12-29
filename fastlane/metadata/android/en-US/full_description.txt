@@ -2,6 +2,6 @@ Argus is an open-source media aggregator and streaming application built with Fl
 
 Key Features:
 - Open Directory Indexing: Scan, index, and organize media libraries hosted across open directories and HTTP file servers.
-- Fetch metadata, thumbnails, and other details for indexed media.
+- Fetch show details, episode titles, and posters using Cinemeta (IMDb/Metahub) and AniList, with optional Simkl watch sync and user-supplied TheTVDB API key support. Online metadata can be disabled in Settings.
 - Video Player: Powered by media_kit for smooth playback across multiple formats, audio tracks, and embedded subtitles.
 - Fast Local Database: Built on SQLite and Drift for fast search, bookmarking, and progress tracking.

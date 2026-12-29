@@ -10,6 +10,7 @@ const _kPureBlack = 'pure_black';
 const _kUseExternalPlayer = 'use_external_player';
 const _kTvdbApiKey = 'tvdb_api_key';
 const _kUseSimklMetadata = 'use_simkl_metadata';
+const _kEnableOnlineMetadata = 'enable_online_metadata';
 
 const Set<String> _kFdroidInstallerPackages = {
   'org.fdroid.fdroid',
@@ -32,6 +33,7 @@ class AppSettings {
   final bool useExternalPlayer;
   final String tvdbApiKey;
   final bool useSimklMetadata;
+  final bool enableOnlineMetadata;
 
   const AppSettings({
     this.scrapeDelay = kDefaultScrapeDelay,
@@ -41,6 +43,7 @@ class AppSettings {
     this.useExternalPlayer = false,
     this.tvdbApiKey = '',
     this.useSimklMetadata = false,
+    this.enableOnlineMetadata = true,
   });
 
   bool get hasCustomTvdbKey => tvdbApiKey.trim().isNotEmpty;
@@ -53,6 +56,7 @@ class AppSettings {
     bool? useExternalPlayer,
     String? tvdbApiKey,
     bool? useSimklMetadata,
+    bool? enableOnlineMetadata,
   }) {
     return AppSettings(
       scrapeDelay: scrapeDelay ?? this.scrapeDelay,
@@ -62,6 +66,7 @@ class AppSettings {
       useExternalPlayer: useExternalPlayer ?? this.useExternalPlayer,
       tvdbApiKey: tvdbApiKey ?? this.tvdbApiKey,
       useSimklMetadata: useSimklMetadata ?? this.useSimklMetadata,
+      enableOnlineMetadata: enableOnlineMetadata ?? this.enableOnlineMetadata,
     );
   }
 }
@@ -82,6 +87,7 @@ class SettingsNotifier extends Notifier<AppSettings> {
       useExternalPlayer: prefs.getBool(_kUseExternalPlayer) ?? false,
       tvdbApiKey: prefs.getString(_kTvdbApiKey) ?? '',
       useSimklMetadata: prefs.getBool(_kUseSimklMetadata) ?? false,
+      enableOnlineMetadata: prefs.getBool(_kEnableOnlineMetadata) ?? true,
     );
   }
 
@@ -138,6 +144,12 @@ class SettingsNotifier extends Notifier<AppSettings> {
     final prefs = ref.read(sharedPreferencesProvider);
     await prefs.setBool(_kUseSimklMetadata, value);
     state = state.copyWith(useSimklMetadata: value);
+  }
+
+  Future<void> setEnableOnlineMetadata(bool value) async {
+    final prefs = ref.read(sharedPreferencesProvider);
+    await prefs.setBool(_kEnableOnlineMetadata, value);
+    state = state.copyWith(enableOnlineMetadata: value);
   }
 }
 
