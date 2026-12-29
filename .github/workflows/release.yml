@@ -25,7 +25,7 @@ jobs:
       - name: Install Native Build Tools & NDK
         run: |
           apt-get update
-          apt-get install -y autoconf automake libtool pkg-config ninja-build meson make patch zip unzip python3 gcc g++
+          apt-get install -y autoconf automake libtool pkg-config ninja-build meson make patch zip unzip python3 python3-jsonschema python3-jinja2 gcc g++
           mkdir -p /opt/android-sdk/ndk /opt/android-sdk/cmake
           chgrp vagrant /opt/android-sdk/ndk /opt/android-sdk/cmake
           chmod g+w /opt/android-sdk/ndk /opt/android-sdk/cmake

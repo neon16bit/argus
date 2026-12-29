@@ -1,0 +1,5 @@
+- Added Settings toggle to disable online metadata (Cinemeta & AniList)
+- Added automatic update check toggle (disabled by default on F-Droid)
+- Bundled Outfit and Inter fonts locally with no Google Fonts requests
+- Sped up metadata lookups with persistent HTTP clients, parallel anime resolution, and AniList rate-limit handling
+- Built Android arm64 libmpv from source for F-Droid reproducible builds
