@@ -404,6 +404,14 @@ class SettingsScreen extends ConsumerWidget {
           const Divider(height: 32),
           const StorageCacheSection(),
           const Divider(height: 32),
+          SwitchListTile(
+            secondary: const Icon(Icons.update_rounded),
+            title: const Text('Check for updates automatically'),
+            subtitle: Text('Check for new releases on app startup'),
+            value: settings.autoCheckUpdates,
+            onChanged: (v) =>
+                ref.read(settingsProvider.notifier).setAutoCheckUpdates(v),
+          ),
           const _CheckForUpdatesTile(),
           AboutListTile(
             icon: const Icon(Icons.info_outline_rounded),

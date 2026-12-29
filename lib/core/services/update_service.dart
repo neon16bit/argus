@@ -263,8 +263,12 @@ Future<void> checkAppUpdateOnLaunchIfNeeded(
   WidgetRef ref,
 ) async {
   try {
+    if (!ref.read(settingsProvider).autoCheckUpdates) return;
+
     await Future.delayed(const Duration(seconds: 2));
-    if (!context.mounted) return;
+    if (!context.mounted || !ref.read(settingsProvider).autoCheckUpdates) {
+      return;
+    }
 
     final packageInfo = ref.read(packageInfoProvider);
     final isFdroid = isInstalledFromFdroid(packageInfo);

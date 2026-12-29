@@ -11,6 +11,7 @@ const _kUseExternalPlayer = 'use_external_player';
 const _kTvdbApiKey = 'tvdb_api_key';
 const _kUseSimklMetadata = 'use_simkl_metadata';
 const _kEnableOnlineMetadata = 'enable_online_metadata';
+const _kAutoCheckUpdates = 'auto_check_updates';
 
 const Set<String> _kFdroidInstallerPackages = {
   'org.fdroid.fdroid',
@@ -34,6 +35,7 @@ class AppSettings {
   final String tvdbApiKey;
   final bool useSimklMetadata;
   final bool enableOnlineMetadata;
+  final bool autoCheckUpdates;
 
   const AppSettings({
     this.scrapeDelay = kDefaultScrapeDelay,
@@ -44,6 +46,7 @@ class AppSettings {
     this.tvdbApiKey = '',
     this.useSimklMetadata = false,
     this.enableOnlineMetadata = true,
+    this.autoCheckUpdates = true,
   });
 
   bool get hasCustomTvdbKey => tvdbApiKey.trim().isNotEmpty;
@@ -57,6 +60,7 @@ class AppSettings {
     String? tvdbApiKey,
     bool? useSimklMetadata,
     bool? enableOnlineMetadata,
+    bool? autoCheckUpdates,
   }) {
     return AppSettings(
       scrapeDelay: scrapeDelay ?? this.scrapeDelay,
@@ -67,6 +71,7 @@ class AppSettings {
       tvdbApiKey: tvdbApiKey ?? this.tvdbApiKey,
       useSimklMetadata: useSimklMetadata ?? this.useSimklMetadata,
       enableOnlineMetadata: enableOnlineMetadata ?? this.enableOnlineMetadata,
+      autoCheckUpdates: autoCheckUpdates ?? this.autoCheckUpdates,
     );
   }
 }
@@ -75,6 +80,8 @@ class SettingsNotifier extends Notifier<AppSettings> {
   @override
   AppSettings build() {
     final prefs = ref.read(sharedPreferencesProvider);
+    final packageInfo = ref.read(packageInfoProvider);
+    final defaultAutoCheckUpdates = !isInstalledFromFdroid(packageInfo);
 
     return AppSettings(
       scrapeDelay: Duration(
@@ -88,6 +95,8 @@ class SettingsNotifier extends Notifier<AppSettings> {
       tvdbApiKey: prefs.getString(_kTvdbApiKey) ?? '',
       useSimklMetadata: prefs.getBool(_kUseSimklMetadata) ?? false,
       enableOnlineMetadata: prefs.getBool(_kEnableOnlineMetadata) ?? true,
+      autoCheckUpdates:
+          prefs.getBool(_kAutoCheckUpdates) ?? defaultAutoCheckUpdates,
     );
   }
 
@@ -150,6 +159,12 @@ class SettingsNotifier extends Notifier<AppSettings> {
     final prefs = ref.read(sharedPreferencesProvider);
     await prefs.setBool(_kEnableOnlineMetadata, value);
     state = state.copyWith(enableOnlineMetadata: value);
+  }
+
+  Future<void> setAutoCheckUpdates(bool value) async {
+    final prefs = ref.read(sharedPreferencesProvider);
+    await prefs.setBool(_kAutoCheckUpdates, value);
+    state = state.copyWith(autoCheckUpdates: value);
   }
 }
 
