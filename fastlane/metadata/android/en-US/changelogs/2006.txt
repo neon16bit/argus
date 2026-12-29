@@ -1,0 +1,1 @@
+- Fixed reproducible arm64 libmpv build for F-Droid
