@@ -10,8 +10,127 @@ permissions:
   contents: write
 
 jobs:
-  build-android:
-    name: Build Android (arm64-v8a & Universal)
+  build-android-arm64:
+    name: Build Android (arm64-v8a)
+    runs-on: ubuntu-latest
+    container:
+      image: registry.gitlab.com/fdroid/fdroidserver:buildserver-trixie
+
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install Native Build Tools & NDK
+        run: |
+          apt-get update
+          apt-get install -y autoconf automake libtool pkg-config ninja-build meson make patch zip unzip python3 gcc g++
+          mkdir -p /opt/android-sdk/ndk /opt/android-sdk/cmake
+          chgrp vagrant /opt/android-sdk/ndk /opt/android-sdk/cmake
+          chmod g+w /opt/android-sdk/ndk /opt/android-sdk/cmake
+          if [ ! -d /opt/android-sdk/ndk/25.2.9519653 ]; then
+            sudo -H -u vagrant env ANDROID_HOME=/opt/android-sdk sdkmanager "ndk;25.2.9519653"
+          fi
+          chmod -R a+rX /opt/android-sdk/ndk/25.2.9519653
+
+      - name: Setup Canonical F-Droid Workspace & Flutter SDK
+        run: |
+          git config --global --add safe.directory '*'
+          mkdir -p /home/vagrant/build/me.neon16bit.argus /home/vagrant/build/srclib
+          cp -a "$GITHUB_WORKSPACE/." /home/vagrant/build/me.neon16bit.argus/
+          flutterVersion="$(tr -d '\r\n ' < /home/vagrant/build/me.neon16bit.argus/.flutter-version)"
+          if [ ! -d /home/vagrant/build/srclib/flutter ]; then
+            git clone --depth 1 --branch "$flutterVersion" https://github.com/flutter/flutter.git /home/vagrant/build/srclib/flutter
+            git -C /home/vagrant/build/srclib/flutter checkout -B stable "$flutterVersion"
+          fi
+          chown -R vagrant:vagrant /home/vagrant/build
+          sudo -H -u vagrant bash -c '
+            set -euo pipefail
+            git config --global --add safe.directory "*"
+            cd /home/vagrant/build/me.neon16bit.argus
+            export PUB_CACHE="$(pwd)/.pub-cache"
+            /home/vagrant/build/srclib/flutter/bin/flutter config --no-analytics
+            /home/vagrant/build/srclib/flutter/bin/flutter pub get --enforce-lockfile
+          '
+
+      - name: Fetch & Build libmpv (arm64-v8a) From Source
+        run: |
+          sudo -H -u vagrant bash -c '
+            set -euo pipefail
+            cd /home/vagrant/build/me.neon16bit.argus
+            export TZ=UTC
+            export SOURCE_DATE_EPOCH="$(git log -n 1 --pretty=%ct)"
+            export ANDROID_HOME=/opt/android-sdk
+            export ANDROID_SDK=/opt/android-sdk
+            export ANDROID_SDK_ROOT=/opt/android-sdk
+            export PUB_CACHE="$(pwd)/.pub-cache"
+            bash scripts/fetch-libmpv-sources.sh
+            bash scripts/build-libmpv-arm64.sh
+          '
+
+      - name: Configure Keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+        run: |
+          APP_DIR=/home/vagrant/build/me.neon16bit.argus
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "Using custom release keystore from repository secrets..."
+            echo "$KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > "$APP_DIR/android/app/keystore.jks"
+            printf "storePassword=%s\nkeyPassword=%s\nkeyAlias=%s\nstoreFile=keystore.jks\n" \
+              "$STORE_PASSWORD" "$KEY_PASSWORD" "$KEY_ALIAS" > "$APP_DIR/android/key.properties"
+          else
+            echo "No custom release keystore secret configured. Creating fallback signing key for CI/testing..."
+            keytool -genkey -v -keystore "$APP_DIR/android/app/keystore.jks" \
+              -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass android -keypass android \
+              -dname "CN=Android Debug,O=Android,C=US"
+            printf "storePassword=android\nkeyPassword=android\nkeyAlias=androiddebugkey\nstoreFile=keystore.jks\n" > "$APP_DIR/android/key.properties"
+          fi
+          chown vagrant:vagrant "$APP_DIR/android/app/keystore.jks" "$APP_DIR/android/key.properties"
+
+      - name: Build Android Release APK (arm64-v8a)
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          if [ -z "$VERSION" ] || [ "$VERSION" = "main" ]; then
+            VERSION=$(grep '^version:' pubspec.yaml | cut -d' ' -f2 | cut -d'+' -f1)
+          fi
+
+          sudo -H -u vagrant bash -c '
+            set -euo pipefail
+            cd /home/vagrant/build/me.neon16bit.argus
+            export TZ=UTC
+            export SOURCE_DATE_EPOCH="$(git log -n 1 --pretty=%ct)"
+            export ANDROID_HOME=/opt/android-sdk
+            export ANDROID_SDK=/opt/android-sdk
+            export ANDROID_SDK_ROOT=/opt/android-sdk
+            export PUB_CACHE="$(pwd)/.pub-cache"
+            unset ANDROID_NDK NDK ANDROID_NDK_HOME
+            rm -f android/local.properties
+            /home/vagrant/build/srclib/flutter/bin/flutter build apk --release --split-per-abi --target-platform=android-arm64 --split-debug-info=build/debug-info
+          '
+
+          mkdir -p "$GITHUB_WORKSPACE/dist"
+          cp /home/vagrant/build/me.neon16bit.argus/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk \
+            "$GITHUB_WORKSPACE/dist/argus-android-arm64-v8a-v${VERSION}.apk"
+
+      - name: Clean Up Keystore Files
+        if: always()
+        run: |
+          rm -f /home/vagrant/build/me.neon16bit.argus/android/app/keystore.jks \
+            /home/vagrant/build/me.neon16bit.argus/android/key.properties
+
+      - name: Upload Android arm64 Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: argus-android-arm64
+          path: dist/*.apk
+
+  build-android-universal:
+    name: Build Android (Universal)
     runs-on: ubuntu-latest
 
     steps:
@@ -74,7 +193,7 @@ jobs:
             printf "storePassword=android\nkeyPassword=android\nkeyAlias=androiddebugkey\nstoreFile=keystore.jks\n" > android/key.properties
           fi
 
-      - name: Build Android Release APKs (arm64-v8a and Universal)
+      - name: Build Android Release APK (Universal)
         run: |
           export TZ=UTC
           export PUB_CACHE="$(pwd)/.pub-cache"
@@ -85,10 +204,6 @@ jobs:
           fi
 
           mkdir -p dist
-
-          echo "Building arm64-v8a APK..."
-          flutter build apk --release --split-per-abi --target-platform=android-arm64 --split-debug-info=build/debug-info
-          cp "build/app/outputs/flutter-apk/app-arm64-v8a-release.apk" "dist/argus-android-arm64-v8a-v${VERSION}.apk"
 
           echo "Building universal APK..."
           flutter build apk --release --split-debug-info=build/debug-info
@@ -101,10 +216,10 @@ jobs:
         run: |
           rm -f android/app/keystore.jks android/key.properties
 
-      - name: Upload Android Artifacts
+      - name: Upload Android Universal Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: argus-android
+          name: argus-android-universal
           path: dist/*.apk
 
   build-linux:
@@ -324,7 +439,7 @@ jobs:
   publish-release:
     name: Publish GitHub Release
     runs-on: ubuntu-latest
-    needs: [build-android, build-linux, build-windows, build-macos]
+    needs: [build-android-arm64, build-android-universal, build-linux, build-windows, build-macos]
     if: startsWith(github.ref, 'refs/tags/v')
 
     steps:
