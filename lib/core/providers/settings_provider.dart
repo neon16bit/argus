@@ -46,7 +46,7 @@ class AppSettings {
     this.tvdbApiKey = '',
     this.useSimklMetadata = false,
     this.enableOnlineMetadata = true,
-    this.autoCheckUpdates = true,
+    this.autoCheckUpdates = false,
   });
 
   bool get hasCustomTvdbKey => tvdbApiKey.trim().isNotEmpty;
@@ -80,8 +80,6 @@ class SettingsNotifier extends Notifier<AppSettings> {
   @override
   AppSettings build() {
     final prefs = ref.read(sharedPreferencesProvider);
-    final packageInfo = ref.read(packageInfoProvider);
-    final defaultAutoCheckUpdates = !isInstalledFromFdroid(packageInfo);
 
     return AppSettings(
       scrapeDelay: Duration(
@@ -95,8 +93,7 @@ class SettingsNotifier extends Notifier<AppSettings> {
       tvdbApiKey: prefs.getString(_kTvdbApiKey) ?? '',
       useSimklMetadata: prefs.getBool(_kUseSimklMetadata) ?? false,
       enableOnlineMetadata: prefs.getBool(_kEnableOnlineMetadata) ?? true,
-      autoCheckUpdates:
-          prefs.getBool(_kAutoCheckUpdates) ?? defaultAutoCheckUpdates,
+      autoCheckUpdates: prefs.getBool(_kAutoCheckUpdates) ?? false,
     );
   }
 
