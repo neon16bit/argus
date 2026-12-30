@@ -8,6 +8,9 @@ import 'package:material_ui/material_ui.dart';
 
 const int kEpisodeRangeChunkSize = 100;
 
+final _episodePrefixPattern = RegExp(r'^(?:#|ep\.?\s*|episode\s*)');
+final _digitsOnlyPattern = RegExp(r'^\d+$');
+
 class EpisodeRangeChunk {
   final int startIndex;
   final int endIndex;
@@ -21,7 +24,7 @@ class EpisodeRangeChunk {
 }
 
 List<EpisodeRangeChunk> buildEpisodeRangeChunks(
-  List<List<dynamic>> groups, {
+  List<List<MediaItem>> groups, {
   int chunkSize = kEpisodeRangeChunkSize,
 }) {
   if (groups.length <= chunkSize) return const [];
@@ -42,14 +45,13 @@ List<EpisodeRangeChunk> buildEpisodeRangeChunks(
     return chunks;
   }
 
-  final slices =
-      <({int bucket, int startIndex, int endIndex, int? lastEp})>[];
+  final slices = <({int bucket, int startIndex, int endIndex, int? lastEp})>[];
   int? currentBucket;
   var sliceStart = 0;
   int? sliceLastEp;
 
   for (var i = 0; i < groups.length; i++) {
-    final ep = groups[i].first.episode as int?;
+    final ep = groups[i].first.episode;
     final bucket = ep == null ? -1 : (ep <= 1 ? 0 : (ep - 1) ~/ chunkSize);
     if (currentBucket == null) {
       currentBucket = bucket;
@@ -96,9 +98,7 @@ List<EpisodeRangeChunk> buildEpisodeRangeChunks(
               slice.lastEp! < rangeEnd)
           ? slice.lastEp!
           : rangeEnd;
-      label = rangeStart >= actualEnd
-          ? '$actualEnd'
-          : '$rangeStart–$actualEnd';
+      label = rangeStart >= actualEnd ? '$actualEnd' : '$rangeStart–$actualEnd';
     }
     chunks.add(
       EpisodeRangeChunk(
@@ -112,7 +112,7 @@ List<EpisodeRangeChunk> buildEpisodeRangeChunks(
 }
 
 int findInitialEpisodeRangeIndex({
-  required List<List<dynamic>> groups,
+  required List<List<MediaItem>> groups,
   required List<EpisodeRangeChunk> chunks,
   required List<WatchHistoryData> watchHistory,
   required int? season,
@@ -149,8 +149,8 @@ int findInitialEpisodeRangeIndex({
   return chunkIdx >= 0 ? chunkIdx : 0;
 }
 
-List<List<dynamic>> filterEpisodeGroups({
-  required List<List<dynamic>> groups,
+List<List<MediaItem>> filterEpisodeGroups({
+  required List<List<MediaItem>> groups,
   required String query,
   required Map<(int, int), String> episodeNames,
   required AbsoluteEpisodeIndex absoluteIndex,
@@ -158,13 +158,13 @@ List<List<dynamic>> filterEpisodeGroups({
   final q = query.trim().toLowerCase();
   if (q.isEmpty) return groups;
 
-  final numQuery = q.replaceFirst(RegExp(r'^(?:#|ep\.?\s*|episode\s*)'), '');
-  final isPureNumber = RegExp(r'^\d+$').hasMatch(numQuery);
+  final numQuery = q.replaceFirst(_episodePrefixPattern, '');
+  final isPureNumber = _digitsOnlyPattern.hasMatch(numQuery);
 
   return groups.where((group) {
     final first = group.first;
-    final ep = first.episode as int?;
-    final season = first.season as int?;
+    final ep = first.episode;
+    final season = first.season;
 
     if (ep != null) {
       final epStr = ep.toString();
@@ -185,9 +185,7 @@ List<List<dynamic>> filterEpisodeGroups({
       }
     }
 
-    return group.any(
-      (item) => (item.rawName as String).toLowerCase().contains(q),
-    );
+    return group.any((item) => item.rawName.toLowerCase().contains(q));
   }).toList();
 }
 
@@ -199,12 +197,13 @@ mixin _EpisodeRangeStateMixin<T extends ConsumerStatefulWidget>
   bool _hasAutoScrolledChips = false;
   String? _lastGroupTitle;
   int? _lastSeason;
+  late List<EpisodeRangeChunk> _chunks;
   final TextEditingController _filterController = TextEditingController();
   final ScrollController _chipScrollController = ScrollController();
 
   String get _groupTitle;
   int? get _season;
-  List<List<dynamic>> get _groups;
+  List<List<MediaItem>> get _groups;
   String? get _preferredFolderUrl;
   double get _maxContentWidth;
 
@@ -213,11 +212,13 @@ mixin _EpisodeRangeStateMixin<T extends ConsumerStatefulWidget>
     super.initState();
     _lastGroupTitle = _groupTitle;
     _lastSeason = _season;
+    _chunks = buildEpisodeRangeChunks(_groups);
   }
 
   @override
   void didUpdateWidget(covariant T oldWidget) {
     super.didUpdateWidget(oldWidget);
+    _chunks = buildEpisodeRangeChunks(_groups);
     if (_groupTitle != _lastGroupTitle || _season != _lastSeason) {
       _lastGroupTitle = _groupTitle;
       _lastSeason = _season;
@@ -228,10 +229,9 @@ mixin _EpisodeRangeStateMixin<T extends ConsumerStatefulWidget>
       _filterController.clear();
       return;
     }
-    final chunks = buildEpisodeRangeChunks(_groups);
     if (_userSelectedRangeIndex != null &&
-        _userSelectedRangeIndex! >= chunks.length) {
-      _userSelectedRangeIndex = chunks.isEmpty ? null : chunks.length - 1;
+        _userSelectedRangeIndex! >= _chunks.length) {
+      _userSelectedRangeIndex = _chunks.isEmpty ? null : _chunks.length - 1;
     }
   }
 
@@ -266,10 +266,10 @@ mixin _EpisodeRangeStateMixin<T extends ConsumerStatefulWidget>
     List<EpisodeRangeChunk> chunks,
     int activeRangeIndex,
     bool isFiltering,
-    List<List<dynamic>> visibleGroups,
+    List<List<MediaItem>> visibleGroups,
   })
   _computeViewData() {
-    final chunks = buildEpisodeRangeChunks(_groups);
+    final chunks = _chunks;
     if (chunks.isEmpty) {
       return (
         chunks: chunks,
@@ -308,7 +308,7 @@ mixin _EpisodeRangeStateMixin<T extends ConsumerStatefulWidget>
     }
 
     final isFiltering = _filterQuery.trim().isNotEmpty;
-    final List<List<dynamic>> visibleGroups;
+    final List<List<MediaItem>> visibleGroups;
     if (isFiltering) {
       final episodeNames =
           ref.watch(episodeNamesProvider(_groupTitle)).value ?? const {};
@@ -571,7 +571,7 @@ class _EpisodeRangeHeader extends StatelessWidget {
 class EpisodeRangeList extends ConsumerStatefulWidget {
   final String groupTitle;
   final int? season;
-  final List<List<dynamic>> groups;
+  final List<List<MediaItem>> groups;
   final String? preferredFolderUrl;
   final double maxContentWidth;
 
@@ -597,7 +597,7 @@ class _EpisodeRangeListState extends ConsumerState<EpisodeRangeList>
   int? get _season => widget.season;
 
   @override
-  List<List<dynamic>> get _groups => widget.groups;
+  List<List<MediaItem>> get _groups => widget.groups;
 
   @override
   String? get _preferredFolderUrl => widget.preferredFolderUrl;
@@ -645,7 +645,7 @@ class _EpisodeRangeListState extends ConsumerState<EpisodeRangeList>
 class FlatEpisodeScrollView extends ConsumerStatefulWidget {
   final List<Widget> commonSlivers;
   final String groupTitle;
-  final List<List<dynamic>> groups;
+  final List<List<MediaItem>> groups;
   final String? preferredFolderUrl;
   final double maxContentWidth;
 
@@ -672,7 +672,7 @@ class _FlatEpisodeScrollViewState extends ConsumerState<FlatEpisodeScrollView>
   int? get _season => null;
 
   @override
-  List<List<dynamic>> get _groups => widget.groups;
+  List<List<MediaItem>> get _groups => widget.groups;
 
   @override
   String? get _preferredFolderUrl => widget.preferredFolderUrl;

@@ -415,6 +415,19 @@ class AppDatabase extends _$AppDatabase {
     });
   }
 
+  Future<void> updateMediaItemFileSizes(Map<int, int> itemIdToSize) async {
+    if (itemIdToSize.isEmpty) return;
+    await batch((b) {
+      for (final entry in itemIdToSize.entries) {
+        b.update(
+          mediaItems,
+          MediaItemsCompanion(fileSize: Value(entry.value)),
+          where: ($MediaItemsTable m) => m.id.equals(entry.key),
+        );
+      }
+    });
+  }
+
   Future<int> getMediaItemCount() async {
     final count = countAll();
     final query = selectOnly(mediaItems)..addColumns([count]);

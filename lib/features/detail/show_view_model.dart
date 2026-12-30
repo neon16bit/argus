@@ -2,9 +2,9 @@ import 'package:argus/core/utils/url_utils.dart';
 import 'package:argus/data/database/app_database.dart';
 
 class ShowViewModel {
-  final List<dynamic> filteredItems;
+  final List<MediaItem> filteredItems;
   final List<Source> contributingSources;
-  final Map<int?, List<List<dynamic>>> seasonMap;
+  final Map<int?, List<List<MediaItem>>> seasonMap;
   final List<int?> sortedSeasons;
   final bool hasNumberedUnseasonedEpisodes;
 
@@ -17,7 +17,7 @@ class ShowViewModel {
   });
 
   factory ShowViewModel.compute({
-    required List<dynamic> items,
+    required List<MediaItem> items,
     required List<Source> allSources,
     required int? selectedSourceId,
     String? preferredFolderUrl,
@@ -28,7 +28,7 @@ class ShowViewModel {
         .where((s) => showSourceIds.contains(s.id))
         .toList();
 
-    bool matchesPreferred(dynamic item) {
+    bool matchesPreferred(MediaItem item) {
       if (preferredFolderUrl == null || preferredFolderUrl.isEmpty) {
         return false;
       }
@@ -43,13 +43,13 @@ class ShowViewModel {
     }
 
     // group items by season
-    final tempSeasonMap = <int?, List<dynamic>>{};
+    final tempSeasonMap = <int?, List<MediaItem>>{};
     for (final item in items) {
       tempSeasonMap.putIfAbsent(item.season, () => []).add(item);
     }
 
-    final filteredItems = <dynamic>[];
-    final seasonMap = <int?, List<List<dynamic>>>{};
+    final filteredItems = <MediaItem>[];
+    final seasonMap = <int?, List<List<MediaItem>>>{};
 
     for (final entry in tempSeasonMap.entries) {
       final season = entry.key;
@@ -67,8 +67,8 @@ class ShowViewModel {
 
       filteredItems.addAll(finalEpisodesForSeason);
 
-      final groupedEpisodes = <int?, List<dynamic>>{};
-      final nullEpisodes = <dynamic>[];
+      final groupedEpisodes = <int?, List<MediaItem>>{};
+      final nullEpisodes = <MediaItem>[];
 
       for (final item in finalEpisodesForSeason) {
         if (item.episode == null) {

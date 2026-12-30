@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:collection';
 import 'package:argus/core/constants.dart';
+import 'package:argus/core/utils/file_size_utils.dart';
 import 'package:argus/core/utils/name_cleaner.dart';
 import 'package:argus/core/utils/url_utils.dart';
 import 'package:argus/data/scrapers/scrape_result.dart';
@@ -454,6 +455,7 @@ class DirectoryScraper {
                   season: season,
                   episode: episode,
                   fileExtension: ext,
+                  fileSize: extractFileSizeFromLink(link),
                 ),
               );
               newFiles++;

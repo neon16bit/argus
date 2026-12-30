@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -329,9 +330,6 @@ class _ShowDetailScreenState extends ConsumerState<ShowDetailScreen> {
     final metadata = metadataAsync.value;
     final activeDisplayTitle =
         metadata?.titleEn ?? metadata?.title ?? activeGroupTitle;
-
-    // load episode titles for this show
-    ref.watch(episodeNamesProvider(activeGroupTitle));
 
     final itemsAsync = ref.watch(showItemsProvider(activeGroupTitle));
     final items = itemsAsync.value ?? [];
@@ -1003,6 +1001,15 @@ class _ShowDetailScreenState extends ConsumerState<ShowDetailScreen> {
       );
     }
 
+    final tabLabels = [
+      for (final season in viewModel.sortedSeasons)
+        season == 0
+            ? 'Specials'
+            : season == null
+            ? (viewModel.hasNumberedUnseasonedEpisodes ? 'Episodes' : 'Extras')
+            : 'Season $season',
+    ];
+
     return DefaultTabController(
       key: ValueKey('${activeGroupTitle}_${viewModel.sortedSeasons.length}'),
       length: viewModel.sortedSeasons.length,
@@ -1014,20 +1021,10 @@ class _ShowDetailScreenState extends ConsumerState<ShowDetailScreen> {
               SliverPersistentHeader(
                 pinned: true,
                 delegate: _SliverTabBarDelegate(
-                  TabBar(
+                  tabLabels: tabLabels,
+                  tabBar: TabBar(
                     isScrollable: true,
-                    tabs: [
-                      for (final season in viewModel.sortedSeasons)
-                        Tab(
-                          text: season == 0
-                              ? 'Specials'
-                              : season == null
-                              ? (viewModel.hasNumberedUnseasonedEpisodes
-                                    ? 'Episodes'
-                                    : 'Extras')
-                              : 'Season $season',
-                        ),
-                    ],
+                    tabs: [for (final label in tabLabels) Tab(text: label)],
                   ),
                 ),
               ),
@@ -1053,14 +1050,15 @@ class _ShowDetailScreenState extends ConsumerState<ShowDetailScreen> {
 }
 
 class _SliverTabBarDelegate extends SliverPersistentHeaderDelegate {
-  _SliverTabBarDelegate(this._tabBar);
+  _SliverTabBarDelegate({required this.tabLabels, required this.tabBar});
 
-  final TabBar _tabBar;
+  final List<String> tabLabels;
+  final TabBar tabBar;
 
   @override
-  double get minExtent => _tabBar.preferredSize.height;
+  double get minExtent => tabBar.preferredSize.height;
   @override
-  double get maxExtent => _tabBar.preferredSize.height;
+  double get maxExtent => tabBar.preferredSize.height;
 
   @override
   Widget build(
@@ -1073,7 +1071,7 @@ class _SliverTabBarDelegate extends SliverPersistentHeaderDelegate {
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: _kMaxContentWidth),
-          child: Align(alignment: Alignment.centerLeft, child: _tabBar),
+          child: Align(alignment: Alignment.centerLeft, child: tabBar),
         ),
       ),
     );
@@ -1081,6 +1079,6 @@ class _SliverTabBarDelegate extends SliverPersistentHeaderDelegate {
 
   @override
   bool shouldRebuild(_SliverTabBarDelegate oldDelegate) {
-    return _tabBar != oldDelegate._tabBar;
+    return !listEquals(tabLabels, oldDelegate.tabLabels);
   }
 }

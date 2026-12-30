@@ -325,6 +325,77 @@ MediaItemsCompanion _toCompanion(ScrapeResult r, int sourceId) {
   );
 }
 
+Future<void> _syncScrapedFileSizes(
+  AppDatabase db,
+  Map<String, MediaItem> existingMap,
+  List<ScrapeResult> results,
+) async {
+  final updates = <int, int>{};
+  for (final r in results) {
+    if (r.fileSize == null) continue;
+    final existing = existingMap[r.directUrl];
+    if (existing != null && existing.fileSize != r.fileSize) {
+      updates[existing.id] = r.fileSize!;
+    }
+  }
+  if (updates.isEmpty) return;
+  if (updates.length <= kInsertBatchSize) {
+    await db.updateMediaItemFileSizes(updates);
+    return;
+  }
+  final entries = updates.entries.toList();
+  for (var i = 0; i < entries.length; i += kInsertBatchSize) {
+    final end = (i + kInsertBatchSize).clamp(0, entries.length);
+    await db.updateMediaItemFileSizes(Map.fromEntries(entries.sublist(i, end)));
+  }
+}
+
+Future<({int addedCount, int deletedCount})> _persistScrapedResults({
+  required AppDatabase db,
+  required int sourceId,
+  required List<MediaItem> existingItems,
+  required List<ScrapeResult> results,
+  required bool deleteMissing,
+}) async {
+  final existingMap = {for (final m in existingItems) m.directUrl: m};
+  var deletedCount = 0;
+
+  if (deleteMissing) {
+    final newUrls = {for (final r in results) r.directUrl};
+    final idsToDelete = [
+      for (final m in existingItems)
+        if (!newUrls.contains(m.directUrl)) m.id,
+    ];
+    if (idsToDelete.isNotEmpty) {
+      await db.deleteMediaItemsByIds(idsToDelete);
+      deletedCount = idsToDelete.length;
+    }
+  }
+
+  final companions = [
+    for (final r in results)
+      if (!existingMap.containsKey(r.directUrl)) _toCompanion(r, sourceId),
+  ];
+  for (var i = 0; i < companions.length; i += kInsertBatchSize) {
+    final end = (i + kInsertBatchSize).clamp(0, companions.length);
+    await db.insertMediaItemsBatch(companions.sublist(i, end));
+  }
+
+  await _syncScrapedFileSizes(db, existingMap, results);
+
+  final yearStubs = <String, int>{};
+  for (final r in results) {
+    if (r.year != null) {
+      yearStubs.putIfAbsent(r.groupTitle, () => r.year!);
+    }
+  }
+  for (final entry in yearStubs.entries) {
+    await db.insertShowStub(entry.key, entry.value);
+  }
+
+  return (addedCount: companions.length, deletedCount: deletedCount);
+}
+
 // source actions
 class SourceActions {
   final AppDatabase db;
@@ -464,36 +535,13 @@ class SourceActions {
     if (results.isEmpty) return 0;
 
     final existingItems = await db.getMediaItemsBySource(source.id);
-    final existingMap = {for (final m in existingItems) m.directUrl: m};
-    final newUrls = results.map((r) => r.directUrl).toSet();
-
-    final itemsToDelete = existingItems
-        .where((m) => !newUrls.contains(m.directUrl))
-        .toList();
-    final itemsToInsert = results
-        .where((r) => !existingMap.containsKey(r.directUrl))
-        .toList();
-
-    if (itemsToDelete.isNotEmpty) {
-      final idsToDelete = itemsToDelete.map((m) => m.id).toList();
-      await db.deleteMediaItemsByIds(idsToDelete);
-    }
-
-    final companions = itemsToInsert
-        .map((r) => _toCompanion(r, source.id))
-        .toList();
-
-    for (var i = 0; i < companions.length; i += kInsertBatchSize) {
-      final end = (i + kInsertBatchSize).clamp(0, companions.length);
-      await db.insertMediaItemsBatch(companions.sublist(i, end));
-    }
-
-    // save extracted year stubs in media_shows
-    for (final r in results) {
-      if (r.year != null) {
-        await db.insertShowStub(r.groupTitle, r.year!);
-      }
-    }
+    await _persistScrapedResults(
+      db: db,
+      sourceId: source.id,
+      existingItems: existingItems,
+      results: results,
+      deleteMissing: true,
+    );
 
     await db.setSourceLastScraped(source.id, DateTime.now());
     await db.setSourceOnline(source.id, true);
@@ -678,36 +726,13 @@ class SourceActions {
     );
 
     final existingItems = await db.getMediaItemsBySource(source.id);
-    final existingMap = {for (final m in existingItems) m.directUrl: m};
-    final newUrls = collectedResults.map((r) => r.directUrl).toSet();
-
-    final itemsToDelete = existingItems
-        .where((m) => !newUrls.contains(m.directUrl))
-        .toList();
-    final itemsToInsert = collectedResults
-        .where((r) => !existingMap.containsKey(r.directUrl))
-        .toList();
-
-    if (itemsToDelete.isNotEmpty) {
-      final idsToDelete = itemsToDelete.map((m) => m.id).toList();
-      await db.deleteMediaItemsByIds(idsToDelete);
-    }
-
-    final companions = itemsToInsert
-        .map((r) => _toCompanion(r, source.id))
-        .toList();
-
-    for (var i = 0; i < companions.length; i += kInsertBatchSize) {
-      final end = (i + kInsertBatchSize).clamp(0, companions.length);
-      await db.insertMediaItemsBatch(companions.sublist(i, end));
-    }
-
-    // save extracted year stubs in media_shows
-    for (final r in collectedResults) {
-      if (r.year != null) {
-        await db.insertShowStub(r.groupTitle, r.year!);
-      }
-    }
+    final counts = await _persistScrapedResults(
+      db: db,
+      sourceId: source.id,
+      existingItems: existingItems,
+      results: collectedResults,
+      deleteMissing: true,
+    );
 
     final isFirstScrape = existingItems.isEmpty;
 
@@ -717,13 +742,13 @@ class SourceActions {
 
     yield ScrapeProgress(
       message: isFirstScrape
-          ? 'Done! Saved ${itemsToInsert.length} items.'
-          : (itemsToInsert.isNotEmpty || itemsToDelete.isNotEmpty
-                ? 'Done! Added ${itemsToInsert.length} new, deleted ${itemsToDelete.length} obsolete files.'
+          ? 'Done! Saved ${counts.addedCount} items.'
+          : (counts.addedCount > 0 || counts.deletedCount > 0
+                ? 'Done! Added ${counts.addedCount} new, deleted ${counts.deletedCount} obsolete files.'
                 : 'Already up to date.'),
       filesFound: collectedResults.length,
-      addedCount: itemsToInsert.length,
-      deletedCount: itemsToDelete.length,
+      addedCount: counts.addedCount,
+      deletedCount: counts.deletedCount,
       isDone: true,
     );
   }
@@ -767,32 +792,13 @@ class SourceActions {
       folder.sourceId,
       folder.folderUrl,
     );
-    final existingMap = {for (final m in existingItems) m.directUrl: m};
-    final newUrls = results.map((r) => r.directUrl).toSet();
-
-    final itemsToDelete = existingItems
-        .where((m) => !newUrls.contains(m.directUrl))
-        .toList();
-    final itemsToInsert = results
-        .where((r) => !existingMap.containsKey(r.directUrl))
-        .toList();
-
-    if (itemsToDelete.isNotEmpty) {
-      final idsToDelete = itemsToDelete.map((m) => m.id).toList();
-      await db.deleteMediaItemsByIds(idsToDelete);
-    }
-
-    final companions = itemsToInsert
-        .map((r) => _toCompanion(r, folder.sourceId))
-        .toList();
-
-    for (var i = 0; i < companions.length; i += kInsertBatchSize) {
-      final end = (i + kInsertBatchSize).clamp(0, companions.length);
-      await db.insertMediaItemsBatch(companions.sublist(i, end));
-    }
-    for (final r in results) {
-      if (r.year != null) await db.insertShowStub(r.groupTitle, r.year!);
-    }
+    await _persistScrapedResults(
+      db: db,
+      sourceId: folder.sourceId,
+      existingItems: existingItems,
+      results: results,
+      deleteMissing: true,
+    );
     final String? cleanTitle = results.isNotEmpty
         ? results.first.groupTitle
         : null;
@@ -853,22 +859,13 @@ class SourceActions {
         folder.sourceId,
         folder.folderUrl,
       );
-      final existingMap = {for (final m in existingItems) m.directUrl: m};
-      final itemsToInsert = allResults
-          .where((r) => !existingMap.containsKey(r.directUrl))
-          .toList();
-
-      final companions = itemsToInsert
-          .map((r) => _toCompanion(r, folder.sourceId))
-          .toList();
-
-      for (var i = 0; i < companions.length; i += kInsertBatchSize) {
-        final end = (i + kInsertBatchSize).clamp(0, companions.length);
-        await db.insertMediaItemsBatch(companions.sublist(i, end));
-      }
-      for (final r in allResults) {
-        if (r.year != null) await db.insertShowStub(r.groupTitle, r.year!);
-      }
+      await _persistScrapedResults(
+        db: db,
+        sourceId: folder.sourceId,
+        existingItems: existingItems,
+        results: allResults,
+        deleteMissing: false,
+      );
     }
 
     // update scrape errors, clear if all succeeded, or update with remaining

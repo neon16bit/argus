@@ -9,3 +9,4 @@ export 'library_providers.dart';
 export 'watch_history_providers.dart';
 export 'version_preference_provider.dart';
 export 'simkl_providers.dart';
+export 'file_size_provider.dart';
