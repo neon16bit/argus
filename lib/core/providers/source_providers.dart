@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:argus/core/constants.dart';
 import 'package:argus/core/providers/database_providers.dart';
 import 'package:argus/core/providers/settings_provider.dart';
+import 'package:argus/core/utils/url_utils.dart';
 import 'package:argus/data/database/app_database.dart';
 import 'package:argus/data/scrapers/directory_scraper.dart';
 import 'package:argus/data/scrapers/scrape_result.dart';
@@ -356,15 +357,25 @@ Future<({int addedCount, int deletedCount})> _persistScrapedResults({
   required List<MediaItem> existingItems,
   required List<ScrapeResult> results,
   required bool deleteMissing,
+  Set<String> succeededUrls = const {},
+  Set<String> failedUrls = const {},
 }) async {
   final existingMap = {for (final m in existingItems) m.directUrl: m};
   var deletedCount = 0;
 
-  if (deleteMissing) {
+  if (deleteMissing && succeededUrls.isNotEmpty) {
     final newUrls = {for (final r in results) r.directUrl};
+    final succeededUris = [for (final u in succeededUrls) ?Uri.tryParse(u)];
+    final failedUris = [for (final u in failedUrls) ?Uri.tryParse(u)];
     final idsToDelete = [
       for (final m in existingItems)
-        if (!newUrls.contains(m.directUrl)) m.id,
+        if (!newUrls.contains(m.directUrl) &&
+            canDeleteMissingUrl(
+              m.directUrl,
+              succeededUris: succeededUris,
+              failedUris: failedUris,
+            ))
+          m.id,
     ];
     if (idsToDelete.isNotEmpty) {
       await db.deleteMediaItemsByIds(idsToDelete);
@@ -400,7 +411,8 @@ Future<({int addedCount, int deletedCount})> _persistScrapedResults({
 class SourceActions {
   final AppDatabase db;
   final Ref ref;
-  SourceActions(this.db, this.ref);
+  final http.Client? httpClient;
+  SourceActions(this.db, this.ref, {this.httpClient});
 
   Future<String?> addSource(
     String name,
@@ -517,39 +529,6 @@ class SourceActions {
     }
   }
 
-  Future<int> scrapeSource(Source source) async {
-    final delay = source.requestDelayMs != null
-        ? Duration(milliseconds: source.requestDelayMs!)
-        : ref.read(settingsProvider).scrapeDelay;
-    List<ScrapeResult> results = [];
-    await for (final progress in DirectoryScraper.scrapeWithProgress(
-      source.baseUrl,
-      requestDelay: delay,
-    )) {
-      if (progress.isDone) {
-        results = progress.results;
-        break;
-      }
-    }
-
-    if (results.isEmpty) return 0;
-
-    final existingItems = await db.getMediaItemsBySource(source.id);
-    await _persistScrapedResults(
-      db: db,
-      sourceId: source.id,
-      existingItems: existingItems,
-      results: results,
-      deleteMissing: true,
-    );
-
-    await db.setSourceLastScraped(source.id, DateTime.now());
-    await db.setSourceOnline(source.id, true);
-    await ref.read(scrapedSourcesProvider.notifier).markScraped(source.id);
-
-    return results.length;
-  }
-
   Stream<ScrapeProgress> scrapeSourceWithProgress(
     Source source, {
     bool fullScrape = false,
@@ -580,6 +559,8 @@ class SourceActions {
             source.baseUrl,
             maxDepth: maxDepth,
             requestDelay: delay,
+            client: httpClient,
+            isCancelled: () => isCancelled,
             onProgress: (pages, folders) {
               if (isCancelled) return;
               controller.add(
@@ -593,88 +574,130 @@ class SourceActions {
               );
             },
           )
-          .then((folders) async {
+          .then((result) async {
             if (isCancelled) return;
-            if (folders != null) {
-              final existingFolders = await db.getIndexedFoldersBySource(
-                source.id,
-              );
-              if (isCancelled) return;
-              final existingMap = {
-                for (final f in existingFolders) f.folderUrl: f,
-              };
-              final newUrls = folders.map((f) => f.folderUrl).toSet();
-
-              final foldersToDelete = existingFolders
-                  .where((f) => !newUrls.contains(f.folderUrl))
-                  .toList();
-              final foldersToInsert = folders
-                  .where((f) => !existingMap.containsKey(f.folderUrl))
-                  .toList();
-
-              if (isCancelled) return;
-              if (foldersToDelete.isNotEmpty) {
-                final idsToDelete = foldersToDelete.map((f) => f.id).toList();
-                await db.deleteIndexedFoldersByIds(idsToDelete);
-
-                // Also delete media items from deleted folders to keep DB clean
-                for (final f in foldersToDelete) {
-                  if (isCancelled) return;
-                  await db.deleteMediaItemsByFolderUrl(source.id, f.folderUrl);
-                }
-              }
-
-              if (isCancelled) return;
-              final isFirstScrape = existingFolders.isEmpty;
-
-              if (foldersToInsert.isNotEmpty) {
-                await db.insertIndexedFoldersBatch(
-                  foldersToInsert
-                      .map(
-                        (f) => IndexedFoldersCompanion(
-                          sourceId: Value(source.id),
-                          folderName: Value(f.rawName),
-                          cleanTitle: Value(f.cleanTitle),
-                          folderUrl: Value(f.folderUrl),
-                          year: Value(f.year),
-                        ),
-                      )
-                      .toList(),
-                );
-              }
-
-              if (isCancelled) return;
-              await db.setSourceLastScraped(source.id, DateTime.now());
-              await db.setSourceOnline(source.id, true);
-              await ref
-                  .read(scrapedSourcesProvider.notifier)
-                  .markScraped(source.id);
-
-              if (isCancelled) return;
-              controller.add(
-                ScrapeProgress(
-                  message: isFirstScrape
-                      ? 'Added ${foldersToInsert.length} folders.'
-                      : (foldersToInsert.isNotEmpty ||
-                                foldersToDelete.isNotEmpty
-                            ? 'Added ${foldersToInsert.length} new, deleted ${foldersToDelete.length} obsolete folders.'
-                            : 'Already up to date.'),
-                  filesFound: folders.length,
-                  addedCount: foldersToInsert.length,
-                  deletedCount: foldersToDelete.length,
-                  isShallow: true,
-                  isDone: true,
-                ),
-              );
-            } else {
-              if (isCancelled) return;
+            if (result.isShowLevel) {
               controller.add(
                 const ScrapeProgress(
                   message: 'Show level source detected, full scraping...',
                   isShallow: true,
                 ),
               );
+              controller.close();
+              return;
             }
+
+            if (result.succeededUrls.isEmpty && result.hasErrors) {
+              await db.setSourceOnline(source.id, false);
+              if (isCancelled) return;
+              final err = result.lastError ?? 'Failed to reach server';
+              controller.add(
+                ScrapeProgress(
+                  message: 'Refresh failed ($err). Existing index kept.',
+                  isShallow: true,
+                  isDone: true,
+                  error: err,
+                  failedUrls: result.failedUrls,
+                ),
+              );
+              controller.close();
+              return;
+            }
+
+            final folders = result.folders;
+            final existingFolders = await db.getIndexedFoldersBySource(
+              source.id,
+            );
+            if (isCancelled) return;
+            final existingMap = {
+              for (final f in existingFolders) f.folderUrl: f,
+            };
+            final newUrls = folders.map((f) => f.folderUrl).toSet();
+            final succeededUris = [
+              for (final u in result.succeededUrls) ?Uri.tryParse(u),
+            ];
+            final failedUris = [
+              for (final u in result.failedUrls) ?Uri.tryParse(u),
+            ];
+
+            final foldersToDelete = existingFolders
+                .where(
+                  (f) =>
+                      !newUrls.contains(f.folderUrl) &&
+                      canDeleteMissingUrl(
+                        f.folderUrl,
+                        succeededUris: succeededUris,
+                        failedUris: failedUris,
+                      ),
+                )
+                .toList();
+            final foldersToInsert = folders
+                .where((f) => !existingMap.containsKey(f.folderUrl))
+                .toList();
+
+            if (isCancelled) return;
+            if (foldersToDelete.isNotEmpty) {
+              final idsToDelete = foldersToDelete.map((f) => f.id).toList();
+              await db.deleteIndexedFoldersByIds(idsToDelete);
+
+              // delete media items from deleted folders to keep DB clean
+              for (final f in foldersToDelete) {
+                if (isCancelled) return;
+                await db.deleteMediaItemsByFolderUrl(source.id, f.folderUrl);
+              }
+            }
+
+            if (isCancelled) return;
+            final isFirstScrape = existingFolders.isEmpty;
+
+            if (foldersToInsert.isNotEmpty) {
+              await db.insertIndexedFoldersBatch(
+                foldersToInsert
+                    .map(
+                      (f) => IndexedFoldersCompanion(
+                        sourceId: Value(source.id),
+                        folderName: Value(f.rawName),
+                        cleanTitle: Value(f.cleanTitle),
+                        folderUrl: Value(f.folderUrl),
+                        year: Value(f.year),
+                      ),
+                    )
+                    .toList(),
+              );
+            }
+
+            if (isCancelled) return;
+            await db.setSourceLastScraped(source.id, DateTime.now());
+            await db.setSourceOnline(source.id, true);
+            await ref
+                .read(scrapedSourcesProvider.notifier)
+                .markScraped(source.id);
+
+            if (isCancelled) return;
+            final partialError = result.hasErrors
+                ? '${result.failedUrls.length} page(s) failed'
+                : null;
+            final message = result.hasErrors
+                ? 'Done with ${result.failedUrls.length} failed page(s): added ${foldersToInsert.length}, deleted ${foldersToDelete.length}.'
+                : (isFirstScrape
+                      ? 'Added ${foldersToInsert.length} folders.'
+                      : (foldersToInsert.isNotEmpty ||
+                                foldersToDelete.isNotEmpty
+                            ? 'Added ${foldersToInsert.length} new, deleted ${foldersToDelete.length} obsolete folders.'
+                            : 'Already up to date.'));
+            controller.add(
+              ScrapeProgress(
+                message: message,
+                filesFound: folders.length,
+                addedCount: foldersToInsert.length,
+                deletedCount: foldersToDelete.length,
+                isShallow: true,
+                isDone: true,
+                error: partialError,
+                succeededUrls: result.succeededUrls,
+                failedUrls: result.failedUrls,
+              ),
+            );
             controller.close();
           })
           .catchError((err) {
@@ -699,19 +722,42 @@ class SourceActions {
         ? Duration(milliseconds: source.requestDelayMs!)
         : ref.read(settingsProvider).scrapeDelay;
     List<ScrapeResult> collectedResults = [];
+    Set<String> succeededUrls = {};
+    Set<String> failedUrls = {};
+    String? scrapeError;
 
     await for (final progress in DirectoryScraper.scrapeWithProgress(
       source.baseUrl,
       requestDelay: delay,
+      client: httpClient,
     )) {
       if (progress.isDone) {
         collectedResults = progress.results;
+        succeededUrls = progress.succeededUrls;
+        failedUrls = progress.failedUrls;
+        scrapeError = progress.error;
         break;
       }
       yield progress;
     }
 
-    if (collectedResults.isEmpty) {
+    if (succeededUrls.isEmpty && failedUrls.isNotEmpty) {
+      await db.setSourceOnline(source.id, false);
+      final err = scrapeError ?? 'Failed to reach server';
+      yield ScrapeProgress(
+        message: 'Refresh failed ($err). Existing index kept.',
+        isDone: true,
+        filesFound: 0,
+        error: err,
+        failedUrls: failedUrls,
+      );
+      return;
+    }
+
+    final existingItems = await db.getMediaItemsBySource(source.id);
+    if (collectedResults.isEmpty &&
+        existingItems.isEmpty &&
+        failedUrls.isEmpty) {
       yield const ScrapeProgress(
         message: 'No media files found.',
         isDone: true,
@@ -725,13 +771,14 @@ class SourceActions {
       filesFound: collectedResults.length,
     );
 
-    final existingItems = await db.getMediaItemsBySource(source.id);
     final counts = await _persistScrapedResults(
       db: db,
       sourceId: source.id,
       existingItems: existingItems,
       results: collectedResults,
       deleteMissing: true,
+      succeededUrls: succeededUrls,
+      failedUrls: failedUrls,
     );
 
     final isFirstScrape = existingItems.isEmpty;
@@ -740,16 +787,26 @@ class SourceActions {
     await db.setSourceOnline(source.id, true);
     await ref.read(scrapedSourcesProvider.notifier).markScraped(source.id);
 
+    final partialError = failedUrls.isNotEmpty
+        ? '${failedUrls.length} page(s) failed'
+        : null;
+    final message = failedUrls.isNotEmpty
+        ? 'Done with ${failedUrls.length} failed page(s): added ${counts.addedCount}, deleted ${counts.deletedCount}.'
+        : (isFirstScrape
+              ? 'Done! Saved ${counts.addedCount} items.'
+              : (counts.addedCount > 0 || counts.deletedCount > 0
+                    ? 'Done! Added ${counts.addedCount} new, deleted ${counts.deletedCount} obsolete files.'
+                    : 'Already up to date.'));
+
     yield ScrapeProgress(
-      message: isFirstScrape
-          ? 'Done! Saved ${counts.addedCount} items.'
-          : (counts.addedCount > 0 || counts.deletedCount > 0
-                ? 'Done! Added ${counts.addedCount} new, deleted ${counts.deletedCount} obsolete files.'
-                : 'Already up to date.'),
+      message: message,
       filesFound: collectedResults.length,
       addedCount: counts.addedCount,
       deletedCount: counts.deletedCount,
       isDone: true,
+      error: partialError,
+      succeededUrls: succeededUrls,
+      failedUrls: failedUrls,
     );
   }
 
@@ -759,33 +816,38 @@ class SourceActions {
     Duration requestDelay = Duration.zero,
   }) async {
     final results = <ScrapeResult>[];
+    Set<String> succeededUrls = {};
     Set<String> failedUrls = {};
     await for (final p in DirectoryScraper.scrapeWithProgress(
       folder.folderUrl,
       requestDelay: requestDelay,
       groupTitle: folder.cleanTitle,
+      client: httpClient,
     )) {
       if (p.isDone) {
         results.addAll(p.results);
+        succeededUrls = p.succeededUrls;
         failedUrls = p.failedUrls;
         break;
       }
     }
-    if (results.isEmpty) {
+    if (succeededUrls.isEmpty && failedUrls.isNotEmpty) {
       await db.markFolderScraped(folder.id, failedUrls: failedUrls.toList());
       return;
     }
 
-    // prevents items missing a year tag from being orphaned under a different title
-    final canonicalResult = results.firstWhere(
-      (r) => r.year != null,
-      orElse: () => results.first,
-    );
-    for (var i = 0; i < results.length; i++) {
-      results[i] = results[i].copyWith(
-        groupTitle: canonicalResult.groupTitle,
-        year: canonicalResult.year,
+    if (results.isNotEmpty) {
+      // prevents items missing a year tag from being orphaned under a different title
+      final canonicalResult = results.firstWhere(
+        (r) => r.year != null,
+        orElse: () => results.first,
       );
+      for (var i = 0; i < results.length; i++) {
+        results[i] = results[i].copyWith(
+          groupTitle: canonicalResult.groupTitle,
+          year: canonicalResult.year,
+        );
+      }
     }
 
     final existingItems = await db.getMediaItemsByFolderUrl(
@@ -798,6 +860,8 @@ class SourceActions {
       existingItems: existingItems,
       results: results,
       deleteMissing: true,
+      succeededUrls: succeededUrls,
+      failedUrls: failedUrls,
     );
     final String? cleanTitle = results.isNotEmpty
         ? results.first.groupTitle
@@ -824,6 +888,7 @@ class SourceActions {
     if (errorUrls.isEmpty) return;
 
     final allResults = <ScrapeResult>[];
+    final succeededUrls = <String>{};
     final remainingErrors = <String>{};
 
     for (final errorUrl in errorUrls) {
@@ -832,29 +897,33 @@ class SourceActions {
         url,
         requestDelay: requestDelay,
         groupTitle: folder.cleanTitle,
+        client: httpClient,
       )) {
         if (p.isDone) {
           allResults.addAll(p.results);
+          succeededUrls.addAll(p.succeededUrls);
           remainingErrors.addAll(p.failedUrls);
           break;
         }
       }
     }
 
-    if (allResults.isNotEmpty) {
-      // normalize group title to match existing items
-      final canonicalResult = allResults.firstWhere(
-        (r) => r.year != null,
-        orElse: () => allResults.first,
-      );
-      for (var i = 0; i < allResults.length; i++) {
-        allResults[i] = allResults[i].copyWith(
-          groupTitle: canonicalResult.groupTitle,
-          year: canonicalResult.year,
+    if (succeededUrls.isNotEmpty) {
+      if (allResults.isNotEmpty) {
+        // normalize group title to match existing items
+        final canonicalResult = allResults.firstWhere(
+          (r) => r.year != null,
+          orElse: () => allResults.first,
         );
+        for (var i = 0; i < allResults.length; i++) {
+          allResults[i] = allResults[i].copyWith(
+            groupTitle: canonicalResult.groupTitle,
+            year: canonicalResult.year,
+          );
+        }
       }
 
-      // insert only merge, dont delete existing items from good seasons
+      // delete only stale files inside retried pages that actually loaded
       final existingItems = await db.getMediaItemsByFolderUrl(
         folder.sourceId,
         folder.folderUrl,
@@ -864,7 +933,9 @@ class SourceActions {
         sourceId: folder.sourceId,
         existingItems: existingItems,
         results: allResults,
-        deleteMissing: false,
+        deleteMissing: true,
+        succeededUrls: succeededUrls,
+        failedUrls: remainingErrors,
       );
     }
 

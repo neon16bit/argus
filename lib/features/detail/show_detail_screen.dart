@@ -68,10 +68,6 @@ class _ShowDetailScreenState extends ConsumerState<ShowDetailScreen> {
     List<IndexedFolder> folders,
   ) async {
     final db = ref.read(databaseProvider);
-    // clear media items for this show across all matching sources
-    await (db.delete(
-      db.mediaItems,
-    )..where((m) => m.groupTitle.equals(activeGroupTitle))).go();
     for (final folder in folders) {
       await (db.update(db.indexedFolders)
             ..where((f) => f.folderUrl.equals(folder.folderUrl)))

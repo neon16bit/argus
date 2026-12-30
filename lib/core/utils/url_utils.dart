@@ -72,6 +72,41 @@ bool isSubpath(Uri baseUrl, Uri targetUrl) {
   return targetPath.startsWith(basePath);
 }
 
+// checks if targetUri is equal to or nested inside directory dirUri
+bool isUrlInDirectoryScope(Uri dirUri, Uri targetUri) {
+  if (!isSameDomain(dirUri, targetUri)) return false;
+  if (dirUri.port != targetUri.port) return false;
+
+  final decodedDir = safeDecodeUri(dirUri.path);
+  final dirPath = decodedDir.endsWith('/') ? decodedDir : '$decodedDir/';
+  final targetPath = safeDecodeUri(targetUri.path);
+
+  return targetPath.startsWith(dirPath) || '$targetPath/' == dirPath;
+}
+
+// returns true only if targetUrl sits under a directory page that actually
+// loaded (succeededUris) and not under any directory page that failed (failedUris)
+bool canDeleteMissingUrl(
+  String targetUrl, {
+  required Iterable<Uri> succeededUris,
+  required Iterable<Uri> failedUris,
+}) {
+  final targetUri = Uri.tryParse(targetUrl);
+  if (targetUri == null) return false;
+
+  for (final failed in failedUris) {
+    if (isUrlInDirectoryScope(failed, targetUri)) {
+      return false;
+    }
+  }
+  for (final succeeded in succeededUris) {
+    if (isUrlInDirectoryScope(succeeded, targetUri)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 bool isSystemFile(String filename) {
   final lower = filename.toLowerCase().trim();
 

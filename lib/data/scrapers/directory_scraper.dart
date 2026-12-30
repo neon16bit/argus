@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:collection';
+import 'dart:io' show HandshakeException, SocketException;
 import 'package:argus/core/constants.dart';
 import 'package:argus/core/utils/file_size_utils.dart';
 import 'package:argus/core/utils/name_cleaner.dart';
@@ -21,6 +22,7 @@ class ScrapeProgress {
   final int? deletedCount;
   final bool isShallow;
   final bool isRetrying;
+  final Set<String> succeededUrls;
   final Set<String> failedUrls;
 
   const ScrapeProgress({
@@ -36,8 +38,27 @@ class ScrapeProgress {
     this.deletedCount,
     this.isShallow = false,
     this.isRetrying = false,
+    this.succeededUrls = const {},
     this.failedUrls = const {},
   });
+}
+
+class ShallowIndexResult {
+  final List<FolderEntry> folders;
+  final Set<String> succeededUrls;
+  final Set<String> failedUrls;
+  final bool isShowLevel;
+  final String? lastError;
+
+  const ShallowIndexResult({
+    this.folders = const [],
+    this.succeededUrls = const {},
+    this.failedUrls = const {},
+    this.isShowLevel = false,
+    this.lastError,
+  });
+
+  bool get hasErrors => failedUrls.isNotEmpty;
 }
 
 class FolderEntry {
@@ -51,6 +72,15 @@ class FolderEntry {
     required this.folderUrl,
     this.year,
   });
+}
+
+String _formatNetworkError(Object error) {
+  if (error is TimeoutException) return 'Connection timed out';
+  if (error is HandshakeException) return 'TLS error';
+  if (error is SocketException || error is http.ClientException) {
+    return 'Connection failed';
+  }
+  return 'Request failed';
 }
 
 class DirectoryScraper {
@@ -72,29 +102,57 @@ class DirectoryScraper {
     return _specialFolderPattern.hasMatch(cleanParent);
   }
 
-  // fetches only the root page and returns top level directory entries
-  // returns null if the page looks like a show level source (dirs are season folders)
-  static Future<List<FolderEntry>?> shallowIndex(
+  // fetches top level directory entries up to maxDepth, tracking which pages
+  // succeeded and which failed so callers never delete data from failed pages
+  static Future<ShallowIndexResult> shallowIndex(
     String baseUrl, {
     int maxDepth = 1,
     Duration requestDelay = Duration.zero,
     void Function(int pagesVisited, int foldersFound)? onProgress,
+    http.Client? client,
+    bool Function()? isCancelled,
   }) async {
     final baseUri = Uri.parse(baseUrl);
     final results = <FolderEntry>[];
+    final succeededUrls = <String>{};
+    final failedUrls = <String>{};
     final pagesVisited = [0];
-    final success = await _shallowIndexRecurse(
-      baseUri,
-      baseUri,
-      results,
-      _initialDepth,
-      maxDepth,
-      requestDelay: requestDelay,
-      pagesVisited: pagesVisited,
-      onProgress: onProgress,
-    );
-    if (!success) return null;
-    return results;
+    final lastError = <String?>[null];
+    final ownedClient = client == null ? http.Client() : null;
+    final httpClient = client ?? ownedClient!;
+    try {
+      final isRegularIndex = await _shallowIndexRecurse(
+        baseUri,
+        baseUri,
+        results,
+        _initialDepth,
+        maxDepth,
+        httpClient: httpClient,
+        requestDelay: requestDelay,
+        pagesVisited: pagesVisited,
+        succeededUrls: succeededUrls,
+        failedUrls: failedUrls,
+        lastError: lastError,
+        onProgress: onProgress,
+        isCancelled: isCancelled,
+      );
+      if (!isRegularIndex) {
+        return ShallowIndexResult(
+          succeededUrls: succeededUrls,
+          failedUrls: failedUrls,
+          isShowLevel: true,
+          lastError: lastError[0],
+        );
+      }
+      return ShallowIndexResult(
+        folders: results,
+        succeededUrls: succeededUrls,
+        failedUrls: failedUrls,
+        lastError: lastError[0],
+      );
+    } finally {
+      ownedClient?.close();
+    }
   }
 
   static Future<bool> _shallowIndexRecurse(
@@ -103,21 +161,33 @@ class DirectoryScraper {
     List<FolderEntry> results,
     int depth,
     int maxDepth, {
+    required http.Client httpClient,
     Duration requestDelay = Duration.zero,
     required List<int> pagesVisited,
+    required Set<String> succeededUrls,
+    required Set<String> failedUrls,
+    required List<String?> lastError,
     void Function(int pagesVisited, int foldersFound)? onProgress,
+    bool Function()? isCancelled,
   }) async {
-    if (depth > maxDepth) return true;
+    if (depth > maxDepth || isCancelled?.call() == true) return true;
+    final currentUrl = currentUri.toString();
     try {
       pagesVisited[0]++;
       onProgress?.call(pagesVisited[0], results.length);
 
-      final response = await http.get(currentUri).timeout(kScrapeTimeout);
-      if (response.statusCode != 200) return true;
+      final response = await httpClient.get(currentUri).timeout(kScrapeTimeout);
+      if (isCancelled?.call() == true) return true;
+      if (response.statusCode != 200) {
+        failedUrls.add(currentUrl);
+        lastError[0] = 'HTTP ${response.statusCode}';
+        return true;
+      }
 
       final links = html_parser
           .parse(response.body)
           .querySelectorAll('a[href]');
+      succeededUrls.add(currentUrl);
 
       final dirs = <FolderEntry>[];
       int seasonLike = 0;
@@ -189,7 +259,7 @@ class DirectoryScraper {
             FolderEntry(
               rawName: rawName,
               cleanTitle: cleanTitleWithYear,
-              folderUrl: currentUri.toString(),
+              folderUrl: currentUrl,
               year: cleaned.year,
             ),
           );
@@ -206,8 +276,10 @@ class DirectoryScraper {
       onProgress?.call(pagesVisited[0], results.length);
 
       for (final groupUri in nextLevelDirs) {
+        if (isCancelled?.call() == true) return true;
         if (requestDelay > Duration.zero) {
           await Future.delayed(requestDelay);
+          if (isCancelled?.call() == true) return true;
         }
         final ok = await _shallowIndexRecurse(
           baseUri,
@@ -215,15 +287,22 @@ class DirectoryScraper {
           results,
           depth + 1,
           maxDepth,
+          httpClient: httpClient,
           requestDelay: requestDelay,
           pagesVisited: pagesVisited,
+          succeededUrls: succeededUrls,
+          failedUrls: failedUrls,
+          lastError: lastError,
           onProgress: onProgress,
+          isCancelled: isCancelled,
         );
         if (!ok) return false;
       }
 
       return true;
-    } catch (_) {
+    } catch (e) {
+      failedUrls.add(currentUrl);
+      lastError[0] = _formatNetworkError(e);
       return true;
     }
   }
@@ -232,273 +311,293 @@ class DirectoryScraper {
     String baseUrl, {
     Duration requestDelay = Duration.zero,
     String? groupTitle,
+    http.Client? client,
   }) async* {
     final baseUri = Uri.parse(baseUrl);
     final results = <ScrapeResult>[];
     final visited = <String>{};
     final queue = Queue<String>()..add(baseUrl);
+    final succeededUrls = <String>{};
     final failedUrls = <String>{};
+    String? lastError;
     int urlsVisited = 0;
 
     final groupFromParam = groupTitle != null
         ? NameCleaner.cleanFolderName(groupTitle)
         : null;
 
-    yield ScrapeProgress(
-      message: 'Starting scrape of ${baseUri.host}...',
-      currentUrl: baseUrl,
-      urlsQueued: 1,
-    );
+    final ownedClient = client == null ? http.Client() : null;
+    final httpClient = client ?? ownedClient!;
 
-    while (queue.isNotEmpty) {
-      final url = queue.removeFirst();
-      if (visited.contains(url)) continue;
-      visited.add(url);
-      urlsVisited++;
-
+    try {
       yield ScrapeProgress(
-        message: 'Fetching page...',
-        currentUrl: url,
-        urlsVisited: urlsVisited,
-        urlsQueued: queue.length,
-        filesFound: results.length,
+        message: 'Starting scrape of ${baseUri.host}...',
+        currentUrl: baseUrl,
+        urlsQueued: 1,
       );
 
-      try {
-        final uri = Uri.parse(url);
-        if (requestDelay > Duration.zero) await Future.delayed(requestDelay);
+      while (queue.isNotEmpty) {
+        final url = queue.removeFirst();
+        if (visited.contains(url)) continue;
+        visited.add(url);
+        urlsVisited++;
 
-        http.Response? response;
-        bool succeeded = false;
+        yield ScrapeProgress(
+          message: 'Fetching page...',
+          currentUrl: url,
+          urlsVisited: urlsVisited,
+          urlsQueued: queue.length,
+          filesFound: results.length,
+        );
 
-        // retry loop for rate limiting (429)
-        for (int attempt = 0; attempt <= 3; attempt++) {
-          if (attempt > 0) {
-            final backoff = Duration(seconds: 1 << (attempt)); // 2s, 4s, 8s
-            yield ScrapeProgress(
-              message:
-                  'Rate limited - retrying in ${backoff.inSeconds}s (attempt $attempt/3)...',
-              currentUrl: url,
-              urlsVisited: urlsVisited,
-              urlsQueued: queue.length,
-              filesFound: results.length,
-              isRetrying: true,
-            );
-            await Future.delayed(backoff);
-          }
+        try {
+          final uri = Uri.parse(url);
+          if (requestDelay > Duration.zero) await Future.delayed(requestDelay);
 
-          try {
-            response = await http.get(uri).timeout(kScrapeTimeout);
-          } on TimeoutException {
-            if (attempt == 3) {
-              failedUrls.add(url);
+          http.Response? response;
+          bool succeeded = false;
+
+          // retry loop for rate limiting (429)
+          for (int attempt = 0; attempt <= 3; attempt++) {
+            if (attempt > 0) {
+              final backoff = Duration(seconds: 1 << (attempt)); // 2s, 4s, 8s
               yield ScrapeProgress(
-                message: 'Timeout after retries - skipping',
+                message:
+                    'Rate limited - retrying in ${backoff.inSeconds}s (attempt $attempt/3)...',
                 currentUrl: url,
                 urlsVisited: urlsVisited,
                 urlsQueued: queue.length,
                 filesFound: results.length,
-                error: 'Timeout',
+                isRetrying: true,
               );
+              await Future.delayed(backoff);
             }
-            continue;
-          }
 
-          if (response.statusCode == 429) {
-            if (attempt == 3) {
+            try {
+              response = await httpClient.get(uri).timeout(kScrapeTimeout);
+            } on TimeoutException {
+              if (attempt == 3) {
+                failedUrls.add(url);
+                lastError = 'Connection timed out';
+                yield ScrapeProgress(
+                  message: 'Timeout after retries - skipping',
+                  currentUrl: url,
+                  urlsVisited: urlsVisited,
+                  urlsQueued: queue.length,
+                  filesFound: results.length,
+                  error: 'Timeout',
+                );
+              }
+              continue;
+            }
+
+            if (response.statusCode == 429) {
+              if (attempt == 3) {
+                failedUrls.add(url);
+                lastError = 'HTTP 429 (rate limited)';
+                yield ScrapeProgress(
+                  message: 'Rate limited - giving up after 3 retries',
+                  currentUrl: url,
+                  urlsVisited: urlsVisited,
+                  urlsQueued: queue.length,
+                  filesFound: results.length,
+                  error: 'HTTP 429 (rate limited)',
+                );
+              }
+              continue;
+            }
+
+            if (response.statusCode != 200) {
               failedUrls.add(url);
+              lastError = 'HTTP ${response.statusCode}';
               yield ScrapeProgress(
-                message: 'Rate limited - giving up after 3 retries',
+                message: 'HTTP ${response.statusCode} — skipping',
                 currentUrl: url,
                 urlsVisited: urlsVisited,
                 urlsQueued: queue.length,
                 filesFound: results.length,
-                error: 'HTTP 429 (rate limited)',
+                error: 'HTTP ${response.statusCode}',
               );
+              break; // non-retryable error
             }
-            continue;
+
+            succeeded = true;
+            break;
           }
 
-          if (response.statusCode != 200) {
-            failedUrls.add(url);
-            yield ScrapeProgress(
-              message: 'HTTP ${response.statusCode} — skipping',
-              currentUrl: url,
-              urlsVisited: urlsVisited,
-              urlsQueued: queue.length,
-              filesFound: results.length,
-              error: 'HTTP ${response.statusCode}',
-            );
-            break; // non-retryable error
-          }
+          if (!succeeded || response == null) continue;
 
-          succeeded = true;
-          break;
-        }
+          final document = html_parser.parse(response.body);
+          final links = document.querySelectorAll('a[href]');
+          succeededUrls.add(url);
 
-        if (!succeeded || response == null) continue;
+          int newDirs = 0;
+          int newFiles = 0;
+          int skippedOutOfScope = 0;
 
-        final document = html_parser.parse(response.body);
-        final links = document.querySelectorAll('a[href]');
+          for (final link in links) {
+            final href = link.attributes['href'];
+            if (href == null || href.isEmpty) continue;
+            if (isNavigationLink(href)) continue;
 
-        int newDirs = 0;
-        int newFiles = 0;
-        int skippedOutOfScope = 0;
+            final resolved = resolveUrl(uri, href);
+            final resolvedStr = resolved.toString();
 
-        for (final link in links) {
-          final href = link.attributes['href'];
-          if (href == null || href.isEmpty) continue;
-          if (isNavigationLink(href)) continue;
-
-          final resolved = resolveUrl(uri, href);
-          final resolvedStr = resolved.toString();
-
-          if (isDirectoryPath(href)) {
-            if (!isSubpath(baseUri, resolved)) {
-              skippedOutOfScope++;
-              continue;
-            }
-            if (!visited.contains(resolvedStr)) {
-              queue.add(resolvedStr);
-              newDirs++;
-            }
-          } else {
-            if (!isSubpath(baseUri, resolved)) {
-              skippedOutOfScope++;
-              continue;
-            }
-            final filename = filenameFromUrl(resolved);
-            final ext = extensionFromFilename(filename);
-            if (ext != null && kMediaExtensions.contains(ext)) {
-              final cleaned = NameCleaner.clean(filename);
-
-              final String parentFolder;
-              final CleanResult group;
-              if (groupTitle != null) {
-                parentFolder = groupTitle;
-                group = groupFromParam!;
-              } else {
-                parentFolder = extractShowFolder(baseUri, resolved);
-                group = NameCleaner.cleanFolderName(parentFolder);
-              }
-
-              int? season = cleaned.season;
-              int? episode = cleaned.episode;
-              String title = cleaned.title;
-
-              if (season == null) {
-                final segments = resolved.pathSegments
-                    .where((s) => s.isNotEmpty)
-                    .toList();
-                if (segments.length >= 2) {
-                  final parent = segments[segments.length - 2];
-                  final folderSeason = extractSeasonFromFolder(parent);
-                  if (folderSeason != null) {
-                    season = folderSeason;
-                    if (episode == null) {
-                      String tempTitle = title;
-                      final groupTitleLower = group.title.toLowerCase();
-                      final titleLower = tempTitle.toLowerCase();
-
-                      if (groupTitleLower.isNotEmpty &&
-                          titleLower.startsWith(groupTitleLower)) {
-                        tempTitle = tempTitle
-                            .substring(groupTitleLower.length)
-                            .trim();
-                      }
-
-                      final epMatch = _episodeNumberPattern.firstMatch(
-                        tempTitle,
-                      );
-                      if (epMatch != null) {
-                        episode = int.tryParse(epMatch.group(1)!);
-                        title = tempTitle
-                            .replaceFirst(epMatch.group(0)!, ' ')
-                            .trim();
-                        title = '${group.title} $title'
-                            .replaceAll(RegExp(r'\s{2,}'), ' ')
-                            .trim();
-                      }
-                    }
-                  } else if (isSpecialSubfolder(parent, parentFolder)) {
-                    season = 0;
-                  }
-                }
-              }
-
-              if (season == null &&
-                  episode == null &&
-                  _ovaFilenamePattern.hasMatch(filename)) {
-                season = 0;
-              }
-
-              if (cleaned.isSample && season == null && episode == null) {
+            if (isDirectoryPath(href)) {
+              if (!isSubpath(baseUri, resolved)) {
+                skippedOutOfScope++;
                 continue;
               }
+              if (!visited.contains(resolvedStr)) {
+                queue.add(resolvedStr);
+                newDirs++;
+              }
+            } else {
+              if (!isSubpath(baseUri, resolved)) {
+                skippedOutOfScope++;
+                continue;
+              }
+              final filename = filenameFromUrl(resolved);
+              final ext = extensionFromFilename(filename);
+              if (ext != null && kMediaExtensions.contains(ext)) {
+                final cleaned = NameCleaner.clean(filename);
 
-              final cleanGroupTitle = group.title.isEmpty
-                  ? cleaned.title
-                  : group.title;
-              final year = group.year ?? cleaned.year;
-              final groupTitleWithYear = (year != null)
-                  ? '$cleanGroupTitle ($year)'
-                  : cleanGroupTitle;
+                final String parentFolder;
+                final CleanResult group;
+                if (groupTitle != null) {
+                  parentFolder = groupTitle;
+                  group = groupFromParam!;
+                } else {
+                  parentFolder = extractShowFolder(baseUri, resolved);
+                  group = NameCleaner.cleanFolderName(parentFolder);
+                }
 
-              results.add(
-                ScrapeResult(
-                  rawName: filename,
-                  cleanTitle: title,
-                  groupTitle: groupTitleWithYear,
-                  year: year,
-                  directUrl: resolvedStr,
-                  type: ScrapeItemType.file,
-                  season: season,
-                  episode: episode,
-                  fileExtension: ext,
-                  fileSize: extractFileSizeFromLink(link),
-                ),
-              );
-              newFiles++;
+                int? season = cleaned.season;
+                int? episode = cleaned.episode;
+                String title = cleaned.title;
+
+                if (season == null) {
+                  final segments = resolved.pathSegments
+                      .where((s) => s.isNotEmpty)
+                      .toList();
+                  if (segments.length >= 2) {
+                    final parent = segments[segments.length - 2];
+                    final folderSeason = extractSeasonFromFolder(parent);
+                    if (folderSeason != null) {
+                      season = folderSeason;
+                      if (episode == null) {
+                        String tempTitle = title;
+                        final groupTitleLower = group.title.toLowerCase();
+                        final titleLower = tempTitle.toLowerCase();
+
+                        if (groupTitleLower.isNotEmpty &&
+                            titleLower.startsWith(groupTitleLower)) {
+                          tempTitle = tempTitle
+                              .substring(groupTitleLower.length)
+                              .trim();
+                        }
+
+                        final epMatch = _episodeNumberPattern.firstMatch(
+                          tempTitle,
+                        );
+                        if (epMatch != null) {
+                          episode = int.tryParse(epMatch.group(1)!);
+                          title = tempTitle
+                              .replaceFirst(epMatch.group(0)!, ' ')
+                              .trim();
+                          title = '${group.title} $title'
+                              .replaceAll(RegExp(r'\s{2,}'), ' ')
+                              .trim();
+                        }
+                      }
+                    } else if (isSpecialSubfolder(parent, parentFolder)) {
+                      season = 0;
+                    }
+                  }
+                }
+
+                if (season == null &&
+                    episode == null &&
+                    _ovaFilenamePattern.hasMatch(filename)) {
+                  season = 0;
+                }
+
+                if (cleaned.isSample && season == null && episode == null) {
+                  continue;
+                }
+
+                final cleanGroupTitle = group.title.isEmpty
+                    ? cleaned.title
+                    : group.title;
+                final year = group.year ?? cleaned.year;
+                final groupTitleWithYear = (year != null)
+                    ? '$cleanGroupTitle ($year)'
+                    : cleanGroupTitle;
+
+                results.add(
+                  ScrapeResult(
+                    rawName: filename,
+                    cleanTitle: title,
+                    groupTitle: groupTitleWithYear,
+                    year: year,
+                    directUrl: resolvedStr,
+                    type: ScrapeItemType.file,
+                    season: season,
+                    episode: episode,
+                    fileExtension: ext,
+                    fileSize: extractFileSizeFromLink(link),
+                  ),
+                );
+                newFiles++;
+              }
             }
           }
+
+          final scopeMsg = skippedOutOfScope > 0
+              ? ' ($skippedOutOfScope external skipped)'
+              : '';
+          yield ScrapeProgress(
+            message: 'Found $newFiles files, $newDirs subdirs$scopeMsg',
+            currentUrl: url,
+            urlsVisited: urlsVisited,
+            urlsQueued: queue.length,
+            filesFound: results.length,
+          );
+        } catch (e) {
+          failedUrls.add(url);
+          final formatted = _formatNetworkError(e);
+          lastError = formatted;
+          yield ScrapeProgress(
+            message: 'Error: $formatted',
+            currentUrl: url,
+            urlsVisited: urlsVisited,
+            urlsQueued: queue.length,
+            filesFound: results.length,
+            error: formatted,
+          );
+          continue;
         }
-
-        final scopeMsg = skippedOutOfScope > 0
-            ? ' ($skippedOutOfScope external skipped)'
-            : '';
-        yield ScrapeProgress(
-          message: 'Found $newFiles files, $newDirs subdirs$scopeMsg',
-          currentUrl: url,
-          urlsVisited: urlsVisited,
-          urlsQueued: queue.length,
-          filesFound: results.length,
-        );
-      } catch (e) {
-        failedUrls.add(url);
-        yield ScrapeProgress(
-          message: 'Error: $e',
-          currentUrl: url,
-          urlsVisited: urlsVisited,
-          urlsQueued: queue.length,
-          filesFound: results.length,
-          error: e.toString(),
-        );
-        continue;
       }
+
+      final doneMessage = failedUrls.isEmpty
+          ? 'Done! Found ${results.length} files in $urlsVisited pages.'
+          : 'Done with ${failedUrls.length} error(s). Found ${results.length} files in $urlsVisited pages.';
+
+      yield ScrapeProgress(
+        message: doneMessage,
+        urlsVisited: urlsVisited,
+        urlsQueued: 0,
+        filesFound: results.length,
+        isDone: true,
+        error: failedUrls.isEmpty
+            ? null
+            : (lastError ?? '${failedUrls.length} page(s) failed'),
+        results: results,
+        succeededUrls: succeededUrls,
+        failedUrls: failedUrls,
+      );
+    } finally {
+      ownedClient?.close();
     }
-
-    final doneMessage = failedUrls.isEmpty
-        ? 'Done! Found ${results.length} files in $urlsVisited pages.'
-        : 'Done with ${failedUrls.length} error(s). Found ${results.length} files in $urlsVisited pages.';
-
-    yield ScrapeProgress(
-      message: doneMessage,
-      urlsVisited: urlsVisited,
-      urlsQueued: 0,
-      filesFound: results.length,
-      isDone: true,
-      results: results,
-      failedUrls: failedUrls,
-    );
   }
 }
