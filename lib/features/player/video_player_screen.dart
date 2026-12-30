@@ -119,7 +119,13 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
       });
     }
 
-    _player = Player();
+    _player = Player(
+      configuration: const PlayerConfiguration(
+        libass: true,
+        libassAndroidFont: 'assets/fonts/Inter-Regular.ttf',
+        libassAndroidFontName: 'Inter',
+      ),
+    );
     _controller = VideoController(
       _player,
       configuration: const VideoControllerConfiguration(
@@ -129,14 +135,14 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
 
     if (_player.platform is NativePlayer) {
       final nativePlayer = _player.platform as NativePlayer;
-      nativePlayer.setProperty('sub-visibility', 'yes');
-      nativePlayer.setProperty('sub-ass', 'yes');
       nativePlayer.setProperty('sub-ass-override', 'no');
       nativePlayer.setProperty('sub-auto', 'fuzzy');
     }
 
     _controller.waitUntilFirstFrameRendered.then((_) {
-      if (mounted && _player.platform is NativePlayer) {
+      if (mounted &&
+          _player.platform is NativePlayer &&
+          _player.state.track.subtitle.id != 'no') {
         (_player.platform as NativePlayer).setProperty('sub-visibility', 'yes');
       }
     });
