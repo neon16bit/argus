@@ -1,0 +1,4 @@
+- Added file size detection from directory listings
+- Fixed embedded SRT and ASS subtitles on Android using the bundled Inter font
+- Fixed Refresh wiping indexed folders and files when a server errors or drops connections
+- Disabled automatic startup update checks by default on all installs
